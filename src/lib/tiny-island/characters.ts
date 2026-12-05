@@ -123,7 +123,7 @@ export function placeCharacter(sim: Sim, raw: Template, x: number, y: number): H
     r.custom = true;
   }
   sim.favorites.add(h.id);
-  sim.puff(h.x, h.y - 0.6, 14, ['#ffffff', '#9fd3ff', '#ffe066']);
+  sim.puff(h.x, h.y - 0.6, 14, ['#ffffff', '#8fd3ff', '#f9c22b']);
   sim.chronicle.add({ year: sim.year, kind: 'created', a: refOf(h), x: h.x, y: h.y });
   return h;
 }

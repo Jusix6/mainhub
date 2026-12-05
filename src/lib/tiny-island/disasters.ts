@@ -86,7 +86,7 @@ function loseHouse(sim: Sim, v: Village, h: House) {
     const o = sim.byId(id) as Human | undefined;
     if (o) o.home = { x: v.x, y: v.y };
   }
-  sim.puff(h.x + 0.5, h.y, 8, ['#5a5a5a', '#8a8a8a', '#ffb000']);
+  sim.puff(h.x + 0.5, h.y, 8, ['#625565', '#7f708a', '#fbb954']);
 }
 
 /* ---- fire -------------------------------------------------------------------------- */
@@ -108,8 +108,7 @@ export function ignite(sim: Sim, x: number, y: number, houses = woodenHouses(sim
   return true;
 }
 
-const nearestPlace = (sim: Sim, x: number, y: number) =>
-  sim.villages.filter((v) => !v.ruin && !v.merged).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
+const nearestPlace = (sim: Sim, x: number, y: number) => sim.villages.filter((v) => !v.ruin && !v.merged).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
 
 /** Once a second: fires burn down and spread; people and animals in them get hurt. */
 function fireSecond(sim: Sim) {
@@ -148,7 +147,7 @@ function fireSecond(sim: Sim) {
     if (w.tiles[i] === T.FOREST) w.set(x, y, T.GRASS);
     if (w.tiles[i] === T.FIELD) w.crop[i] = 0;
     sim.scorched.set(i, sim.year + D.scarYears);
-    sim.puff(x + 0.5, y, 3, ['#5a5a5a', '#8a8a8a']);
+    sim.puff(x + 0.5, y, 3, ['#625565', '#7f708a']);
   }
   if (!sim.fires.size) {
     if (ev.burned >= D.namedFire) {
@@ -186,7 +185,7 @@ export function douse(sim: Sim, h: Human, i: number, dt: number): boolean {
     return false;
   }
   sim.fires.delete(i);
-  sim.puff((i % sim.world.w) + 0.5, Math.floor(i / sim.world.w), 4, ['#d5ecff', '#ffffff']);
+  sim.puff((i % sim.world.w) + 0.5, Math.floor(i / sim.world.w), 4, ['#c7dcd0', '#ffffff']);
   h.saves = (h.saves ?? 0) + 1;
   if (h.saves === D.heroSaves) {
     sim.chronicle.add({ year: sim.year, kind: 'firebreaker', a: refOf(h), x: h.x, y: h.y });
@@ -199,7 +198,7 @@ export function douse(sim: Sim, h: Human, i: number, dt: number): boolean {
 /** A bolt from the sky: a tree or a wooden house catches fire, someone in the open may be hit. */
 export function strike(sim: Sim, x: number, y: number) {
   sim.bolts.push({ x, y, t: sim.time });
-  sim.puff(x + 0.5, y, 6, ['#ffffff', '#ffe066', '#cfe8ff']);
+  sim.puff(x + 0.5, y, 6, ['#ffffff', '#f9c22b', '#c7dcd0']);
   ignite(sim, x, y);
   const hit = sim.nearest(x + 0.5, y + 0.5, 0.9, (a) => a.kind === 'human') as Human | null;
   if (hit && sim.rand() < D.lightningKill) {
@@ -271,7 +270,7 @@ function volcanoSecond(sim: Sim) {
       vol.until = sim.time + D.eruption;
       vol.streams = Array.from({ length: 3 + Math.floor(sim.rand() * 3) }, () => ({ x: vol.x, y: vol.y, left: D.lavaMin + Math.floor(sim.rand() * (D.lavaMax - D.lavaMin)) }));
       sim.chronicle.add({ year: sim.year, kind: 'eruption', a: { id: 0, name: vol.name, people: 'coast' }, u: vol.name, v: nearestPlace(sim, vol.x, vol.y)?.name, x: vol.x, y: vol.y });
-      sim.puff(vol.x + 0.5, vol.y - 0.5, 20, ['#ff5a1e', '#ffb000', '#5a5a5a']);
+      sim.puff(vol.x + 0.5, vol.y - 0.5, 20, ['#fb6b1d', '#fbb954', '#625565']);
     }
     const houses = new Map<number, { v: Village; h: House }>();
     for (const v of sim.villages) if (!v.ruin) for (const h of v.houses) houses.set(h.y * w.w + h.x, { v, h });
@@ -299,7 +298,7 @@ function volcanoSecond(sim: Sim) {
       const t = w.tiles[i];
       if (t === T.DEEP || t === T.SHALLOW) {
         // Into the sea: steam, and the stream stops
-        sim.puff(s.x + 0.5, s.y, 8, ['#ffffff', '#d5ecff']);
+        sim.puff(s.x + 0.5, s.y, 8, ['#ffffff', '#c7dcd0']);
         s.left = 0;
         continue;
       }
@@ -369,7 +368,7 @@ function hurricaneSecond(sim: Sim) {
   const hu = sim.hurricane;
   if (!hu) return;
   const w = sim.world;
-  if (sim.time > hu.until || !w.inside(Math.floor(hu.x), Math.floor(hu.y)) && sim.time > hu.until - 5) {
+  if (sim.time > hu.until || (!w.inside(Math.floor(hu.x), Math.floor(hu.y)) && sim.time > hu.until - 5)) {
     if (hu.houses + hu.ships > 0) {
       sim.chronicle.add({ year: sim.year, kind: 'hurricane', a: { id: 0, name: hu.name, people: 'coast' }, u: hu.name, n: hu.houses, w: String(hu.ships), x: hu.x, y: hu.y });
       afterShock(sim, hu.x, hu.y, 30);
@@ -388,7 +387,7 @@ function hurricaneSecond(sim: Sim) {
       if (h.level === 0) loseHouse(sim, v, h);
       else {
         h.level = (h.level - 1) as House['level'];
-        sim.puff(h.x + 0.5, h.y - 0.5, 4, ['#a0703c', '#8a8a8a']);
+        sim.puff(h.x + 0.5, h.y - 0.5, 4, ['#cd683d', '#7f708a']);
       }
     }
   }

@@ -132,6 +132,15 @@ export interface PanelStrings {
     godRain: string;
     movement: string;
     seaRises: string;
+    oldRuins: string;
+    exiles: string;
+    relic: string;
+    foreignShip: string;
+    act: string;
+    acts: Record<string, string>;
+    sign: Record<string, string>;
+    chosen: string;
+    prophecy: string;
     landWon: string;
     landGrab: string;
     withdrew: string;
@@ -620,9 +629,7 @@ export class Panels {
 
   /** A place name that opens its profile (a button; inside chronicle buttons a span). */
   private villageLink(v: Village, inline = false): string {
-    return inline
-      ? `<b class="ti-vlink" data-village="${v.id}">${esc(v.name)}</b>`
-      : `<button type="button" class="ti-link" data-village="${v.id}">${esc(v.name)}</button>`;
+    return inline ? `<b class="ti-vlink" data-village="${v.id}">${esc(v.name)}</b>` : `<button type="button" class="ti-link" data-village="${v.id}">${esc(v.name)}</button>`;
   }
 
   /** One line of the chronicle (also used in the village profile). */
@@ -790,20 +797,12 @@ export class Panels {
       if (v >= FRIEND && friends.length < 5) friends.push(oid);
       if (v <= RIVAL && rivals.length < 5) rivals.push(oid);
     }
-    const bar = (label: string, v: number) =>
-      `<div class="ti-p__need"><span>${esc(label)}</span><span class="ti-p__bar"><span style="width:${Math.round(v)}%"></span></span></div>`;
+    const bar = (label: string, v: number) => `<div class="ti-p__need"><span>${esc(label)}</span><span class="ti-p__bar"><span style="width:${Math.round(v)}%"></span></span></div>`;
     const story = [...h.story]
       .reverse()
       .map((s) => {
         const work = s.kind === 'artwork' ? this.sim.works.find((w) => String(w.id) === s.other) : undefined;
-        const other =
-          s.kind === 'invented'
-            ? (this.S.inventions[s.other ?? '']?.name ?? '')
-            : s.kind === 'artwork'
-              ? work
-                ? this.workTitle(work)
-                : '…'
-              : (s.other ?? '');
+        const other = s.kind === 'invented' ? (this.S.inventions[s.other ?? '']?.name ?? '') : s.kind === 'artwork' ? (work ? this.workTitle(work) : '…') : (s.other ?? '');
         return `<li><span class="ti-p__yr">${esc(this.S.year.replace('{n}', String(s.year)))}</span> ${esc(P.story[s.kind].replace('{o}', other))}</li>`;
       })
       .join('');
@@ -1086,11 +1085,16 @@ export class Panels {
       );
     }
     // Update 3: the places with the most culture, the latest books
-    const places = this.sim.villages.filter((v) => !v.ruin && !v.merged && (v.culture ?? 0) >= 1).sort((a, b) => (b.culturePoints ?? 0) - (a.culturePoints ?? 0)).slice(0, 8);
+    const places = this.sim.villages
+      .filter((v) => !v.ruin && !v.merged && (v.culture ?? 0) >= 1)
+      .sort((a, b) => (b.culturePoints ?? 0) - (a.culturePoints ?? 0))
+      .slice(0, 8);
     if (places.length) {
       rows.push(`<li class="ti-cu__h">${esc(C.places)}</li>`);
       for (const v of places) {
-        rows.push(`<li class="ti-cu__work">${'★'.repeat((v.culture ?? 0) + 1)} ${this.villageLink(v)} · ${esc(C.levels[LEVELS[v.culture ?? 0]] ?? '')} · ${esc(C.points.replace('{n}', String(v.culturePoints ?? 0)))}</li>`);
+        rows.push(
+          `<li class="ti-cu__work">${'★'.repeat((v.culture ?? 0) + 1)} ${this.villageLink(v)} · ${esc(C.levels[LEVELS[v.culture ?? 0]] ?? '')} · ${esc(C.points.replace('{n}', String(v.culturePoints ?? 0)))}</li>`,
+        );
       }
     }
     const books = this.sim.books.slice(-4).reverse();
@@ -1102,7 +1106,9 @@ export class Panels {
     if (latest.length) {
       rows.push(`<li class="ti-cu__h">${esc(C.latest)}</li>`);
       for (const w of latest) {
-        rows.push(`<li class="ti-cu__work">${C.icons[w.kind]} <b>“${esc(this.workTitle(w))}”</b>${w.artist.id ? ` · ${esc(w.artist.name)}` : ''} · ${esc(this.S.year.replace('{n}', String(w.year)))}</li>`);
+        rows.push(
+          `<li class="ti-cu__work">${C.icons[w.kind]} <b>“${esc(this.workTitle(w))}”</b>${w.artist.id ? ` · ${esc(w.artist.name)}` : ''} · ${esc(this.S.year.replace('{n}', String(w.year)))}</li>`,
+        );
       }
     }
     const html = rows.length ? rows.join('') : `<li class="ti-r__none">${esc(C.none)}</li>`;
@@ -1141,7 +1147,9 @@ export class Panels {
       const v = this.sim.villages.find((x) => x.id === w.village);
       rows.push(
         `<li class="ti-wd is-rising"><span class="ti-wd__art ti-wd__art--rising" aria-hidden="true">🏗️</span>` +
-          `<span><span class="ti-p__dot ti-dot--${w.people}"></span>${esc(W.rising).replace('{v}', v ? this.villageLink(v) : '?').replace('{n}', String(Math.floor(progressOf(w) * 100)))}</span></li>`,
+          `<span><span class="ti-p__dot ti-dot--${w.people}"></span>${esc(W.rising)
+            .replace('{v}', v ? this.villageLink(v) : '?')
+            .replace('{n}', String(Math.floor(progressOf(w) * 100)))}</span></li>`,
       );
     }
     const html = rows.length ? rows.join('') : `<li class="ti-r__none">${esc(W.none)}</li>`;
@@ -1276,7 +1284,7 @@ export class Panels {
       const W = 260;
       const H = 44;
       const pts = hist.map((p, k) => `${((k / (hist.length - 1)) * W).toFixed(1)},${(H - 2 - (p[1] / max) * (H - 6)).toFixed(1)}`).join(' ');
-      svg = `<svg class="ti-temp__svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="#e8344a" stroke-width="2" /></svg>`;
+      svg = `<svg class="ti-temp__svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="#e83b3b" stroke-width="2" /></svg>`;
     }
     const lines = [`🌡️ ${esc(Dz.temperature.replace('{n}', now.toFixed(2)))}`];
     if (this.sim.heat) lines.push(`🔥 ${esc(this.sim.heat.name)}`);
@@ -1306,7 +1314,9 @@ export class Panels {
     const r = religionById(this.sim, h.faith);
     if (!r) return '';
     const title = h.prophet !== undefined ? `<p class="ti-p__royal">✨ ${esc(Rl.prophetOf).replace('{r}', this.faithName(h.prophet))}</p>` : '';
-    return `${title}<p class="ti-p__village">✨ ${esc(Rl.faith).replace('{r}', this.faithName(r.id)).replace('{n}', String(Math.round(h.devotion ?? 0)))}</p>`;
+    return `${title}<p class="ti-p__village">✨ ${esc(Rl.faith)
+      .replace('{r}', this.faithName(r.id))
+      .replace('{n}', String(Math.round(h.devotion ?? 0)))}</p>`;
   }
 
   private religionsShown = '';
@@ -1404,8 +1414,7 @@ export class Panels {
     const pick = this.techPick;
     // The open details show the progress of the next invention: rebuild them when it moves on a whole percent
     const pickPct = pick && nextInvention(this.sim, pick.p) === pick.i ? Math.floor((techOf(this.sim, pick.p).progress / COSTS[pick.i]) * 100) : -1;
-    const key =
-      present.map((p) => `${p}:${techOf(this.sim, p).known.join(',')}:${techOf(this.sim, p).level ?? 0}`).join('|') + `|${pick?.p}:${pick?.i}:${pickPct}`;
+    const key = present.map((p) => `${p}:${techOf(this.sim, p).known.join(',')}:${techOf(this.sim, p).level ?? 0}`).join('|') + `|${pick?.p}:${pick?.i}:${pickPct}`;
     if (key !== this.techShown) {
       this.techShown = key;
       box.innerHTML = present.length
@@ -1423,9 +1432,7 @@ export class Panels {
                 `<li class="ti-t"><span class="ti-r__pair"><span class="ti-p__dot ti-dot--${p}"></span>${esc(this.S.peoples[p])} <small class="ti-t__age">${esc(age)}</small></span>` +
                 `<span class="ti-t__icons">${icons}</span>` +
                 `<span class="ti-t__next" data-tech-next="${p}"></span><span class="ti-r__bar ti-t__bar"><span data-tech-bar="${p}"></span></span>` +
-                (next
-                  ? `<button type="button" class="ti-t__gift" data-gift="${p}" title="${esc(R.giftTitle.replace('{i}', I[next].name))}">🎁 ${esc(R.gift)}</button>`
-                  : '<span></span>') +
+                (next ? `<button type="button" class="ti-t__gift" data-gift="${p}" title="${esc(R.giftTitle.replace('{i}', I[next].name))}">🎁 ${esc(R.gift)}</button>` : '<span></span>') +
                 (pick?.p === p ? this.techInfo(p, pick.i) : '') +
                 `</li>`
               );
@@ -1535,19 +1542,23 @@ export class Panels {
                               ? C.newAge.replace('{g}', this.S.ages[e.w ?? ''] ?? '')
                               : e.kind === 'wonderLost' && !e.q
                                 ? C.wonderAbandoned
-                              : e.kind === 'discovered' && !e.a.id
-                                ? C.discoveredNoCaptain
-                              : e.kind === 'war' && e.cause
-                                ? `${e.a.id ? C.war : C.warVillage}${C.warGoal[e.cause as 'conquest'] ?? ''}`
-                                : e.kind === 'fool'
-                                  ? (C.fool[e.cause ?? ''] ?? '')
-                                : e.kind === 'cultureLevel'
-                                  ? C.cultureLevel.replace('{l}', this.S.culture.levels[e.w ?? ''] ?? '')
-                                : e.kind === 'withdrew' && e.cause === 'war'
-                                  ? C.drivenOut
-                                : e.kind === 'claimDropped'
-                                  ? `${C.claimDropped}${C.claimDroppedWhy[e.cause ?? ''] ?? ''}`
-                                : C[e.kind];
+                                : e.kind === 'discovered' && !e.a.id
+                                  ? C.discoveredNoCaptain
+                                  : e.kind === 'war' && e.cause
+                                    ? `${e.a.id ? C.war : C.warVillage}${C.warGoal[e.cause as 'conquest'] ?? ''}`
+                                    : e.kind === 'fool'
+                                      ? (C.fool[e.cause ?? ''] ?? '')
+                                      : e.kind === 'cultureLevel'
+                                        ? C.cultureLevel.replace('{l}', this.S.culture.levels[e.w ?? ''] ?? '')
+                                        : e.kind === 'withdrew' && e.cause === 'war'
+                                          ? C.drivenOut
+                                          : e.kind === 'act'
+                                            ? C.act.replace('{l}', C.acts[e.w ?? ''] ?? '').replace('{r}', roman(e.n ?? 1))
+                                            : e.kind === 'sign'
+                                              ? (C.sign[e.w ?? ''] ?? C.sign.other)
+                                              : e.kind === 'claimDropped'
+                                                ? `${C.claimDropped}${C.claimDroppedWhy[e.cause ?? ''] ?? ''}`
+                                                : C[e.kind];
     return esc(tpl)
       .replace('{a}', this.ref(e.a))
       .replace('{b}', this.ref(e.b))
@@ -1595,4 +1606,30 @@ export class Panels {
     }
     this.list.innerHTML = entries.map((e) => this.entryHtml(e)).join('');
   }
+}
+
+/** 1 → I, 4 → IV (acts and chapters). */
+export function roman(n: number): string {
+  const R: [number, string][] = [
+    [1000, 'M'],
+    [900, 'CM'],
+    [500, 'D'],
+    [400, 'CD'],
+    [100, 'C'],
+    [90, 'XC'],
+    [50, 'L'],
+    [40, 'XL'],
+    [10, 'X'],
+    [9, 'IX'],
+    [5, 'V'],
+    [4, 'IV'],
+    [1, 'I'],
+  ];
+  let out = '';
+  for (const [v, r] of R)
+    while (n >= v) {
+      out += r;
+      n -= v;
+    }
+  return out;
 }

@@ -155,6 +155,6 @@ function join(sim: Sim, v: Village, p: People) {
     const r = sim.registry.get(h.id);
     if (r) r.people = p;
   }
-  sim.puff(v.x + 0.5, v.y, 12, ['#ffffff', '#ffe066', '#f08c2e']);
+  sim.puff(v.x + 0.5, v.y, 12, ['#ffffff', '#f9c22b', '#f79617']);
   sim.chronicle.add({ year: sim.year, kind: 'islandersJoin', a: { id: 0, name: v.name, people: p }, v: v.name, p, x: v.x, y: v.y });
 }

@@ -344,7 +344,7 @@ function wed(sim: Sim, a: Human, b: Human, houseA: string, houseB: string, capA:
   b.partner = a.id;
   a.home = b.home = home ? { x: home.x, y: home.y } : null;
   for (const h of [a, b]) story(h, sim, 'royalWedding', (h === a ? b : a).name);
-  sim.puff(mover.x, mover.y - 0.5, 18, ['#ffc83d', '#ff5da2', '#ffffff', '#4d8dff']);
+  sim.puff(mover.x, mover.y - 0.5, 18, ['#f9c22b', '#f04f78', '#ffffff', '#4d9be6']);
   sim.chronicle.add({ year: sim.year, kind: 'royalWedding', a: refOf(a), b: refOf(b), v: houseA, w: houseB, x: mover.x, y: mover.y });
   shiftMood(sim, a.people, b.people, 40);
   if (warBetween(sim, a.people, b.people)) {

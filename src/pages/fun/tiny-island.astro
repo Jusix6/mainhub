@@ -103,6 +103,8 @@ const strings = {
   disasters: T.disasters,
   cinema: T.cinema,
   borders: T.bar.borderModes,
+  saga: T.saga,
+  story: T.story,
 };
 const E = T.editor;
 const hairColors = [...HAIRS, GREY_HAIR, '#f4f1e8', '#e86fa3'];
@@ -130,6 +132,7 @@ const swatch: Record<(typeof TERRAIN_KEYS)[number], string> = {
   mountain: COLORS.rock,
 };
 const worldTabs = [
+  { key: 'saga', icon: '📖', name: T.saga.title },
   { key: 'peoples', icon: '🤝', name: T.rules.relations },
   { key: 'territory', icon: '🚩', name: T.territory.title },
   { key: 'kingdoms', icon: '👑', name: T.kingdoms.title },
@@ -261,11 +264,20 @@ const speeds = [
         </div>
       </section>
 
-      <section class="ti__win ti__win--rules" id="ti-win-rules" data-win="rules" aria-labelledby="ti-rules-title" hidden>
+      <section class="ti__win ti__win--rules" id="ti-win-rules" data-win="rules" data-tabset aria-labelledby="ti-rules-title" hidden>
         <header class="ti__win-head">
           <h2 class="ti__win-title" id="ti-rules-title">⚖️ {B.rules}</h2>
           <button type="button" class="ti__win-close" data-win-close aria-label={B.close} title={B.close}>×</button>
         </header>
+        <div class="ti__tabs ti__rtabs" role="tablist" aria-label={B.rules}>
+          <button type="button" class="ti__tab" role="tab" data-tab="rules" aria-selected="true"><span aria-hidden="true">⚖️</span> {T.story.rulesTab}</button>
+          <button type="button" class="ti__tab" role="tab" data-tab="story" aria-selected="false"><span aria-hidden="true">📜</span> {T.story.tab}</button>
+        </div>
+        <div class="ti__rpanel ti__rpanel--story" data-panel="story" role="tabpanel" hidden>
+          <p class="ti__note">{T.story.note}</p>
+          <div class="ti__story" data-story></div>
+        </div>
+        <div class="ti__rpanel" data-panel="rules" role="tabpanel">
         <p class="ti__note">{T.rules.intro}</p>
         {
           rules.map((r) => (
@@ -287,6 +299,7 @@ const speeds = [
         <p class="ti__note">{T.rules.aggressionHint}</p>
         <p class="ti__rule-name ti__rule-head">🎬 {T.cinema.settings}</p>
         <label class="ti__check"><input type="checkbox" data-music /> {T.cinema.music}</label>
+        <label class="ti__check"><input type="checkbox" data-sound /> {T.cinema.sound}</label>
         <label class="ti__rule ti__rule--volume">
           <span class="ti__rule-name">{T.cinema.volume}</span>
           <span class="ti__rule-end">–</span>
@@ -294,6 +307,7 @@ const speeds = [
           <span class="ti__rule-end">+</span>
         </label>
         <label class="ti__check"><input type="checkbox" data-cine-clean /> {T.cinema.clean}</label>
+        </div>
       </section>
 
       <section class="ti__win ti__win--rules" id="ti-win-disasters" data-win="disasters" aria-labelledby="ti-dis-title" hidden>
@@ -363,7 +377,28 @@ const speeds = [
         }
       </div>
       <div class="ti__wbody">
-        <div class="ti__wpanel" data-panel="peoples" role="tabpanel">
+        <div class="ti__wpanel ti__wpanel--saga" data-panel="saga" role="tabpanel">
+          <p class="ti__note">{T.worldNotes.saga}</p>
+          <div class="ti__saga-new">
+            <label class="ti__saga-pick">
+              <span>{T.saga.newTitle}: {T.saga.startLabel}</span>
+              <select data-saga-start>
+                <option value="">{T.saga.random}</option>
+                {
+                  (['rivals', 'empire', 'apart', 'exiles', 'ruins', 'scarce'] as const).map((k) => (
+                    <option value={k} title={T.saga.startInfo[k]}>
+                      {T.saga.starts[k]}
+                    </option>
+                  ))
+                }
+              </select>
+            </label>
+            <button type="button" class="ti__btn" data-saga-new>{T.saga.newWorld}</button>
+            <button type="button" class="ti__btn" data-saga-show>{T.saga.showCard}</button>
+          </div>
+          <div class="ti__saga-body" data-saga></div>
+        </div>
+        <div class="ti__wpanel" data-panel="peoples" role="tabpanel" hidden>
           <p class="ti__note">{T.worldNotes.peoples}</p>
           <ul class="ti__rel-list" data-relations></ul>
         </div>
@@ -431,6 +466,7 @@ const speeds = [
       <p class="ti__cine-ff" data-cine-ff hidden></p>
       <p class="ti__cine-exit">{T.cinema.exit}</p>
     </div>
+    <div class="ti__saga" data-saga-card hidden role="dialog" aria-modal="true"></div>
     <aside class="ti__profile" data-profile hidden aria-live="polite"></aside>
     <aside class="ti__chron" id="ti-chronicle" data-chron aria-labelledby="ti-chron-title" hidden>
       <header class="ti__win-head">
@@ -1000,6 +1036,16 @@ const speeds = [
     display: none !important;
   }
 
+  /* The title card of a new world (Update 4, phase F): only the island and the story */
+  .ti.is-saga .ti__top,
+  .ti.is-saga .ti__dock,
+  .ti.is-saga .ti__win,
+  .ti.is-saga .ti__chron,
+  .ti.is-saga .ti__profile,
+  .ti.is-saga .ti__hint {
+    display: none !important;
+  }
+
   .ti__cinema {
     position: absolute;
     inset: 0;
@@ -1046,6 +1092,363 @@ const speeds = [
     text-align: center;
     text-shadow: 0 1px 2px #000;
     animation: cine-in 900ms ease-out;
+  }
+
+  /* Update 4, phase F: the title card of a new world, the camera flies behind it */
+  .ti__saga {
+    position: absolute;
+    inset: 0;
+    z-index: 9;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding: 0 16px clamp(16px, 6vh, 64px);
+    cursor: pointer;
+    animation: cine-in 900ms ease-out;
+  }
+
+  .ti__saga[hidden] {
+    display: none;
+  }
+
+  .ti__saga.is-leaving {
+    opacity: 0;
+    transition: opacity 400ms ease-out;
+  }
+
+  .ti__saga :global(.ti__saga-shade) {
+    position: absolute;
+    inset: 0;
+    background:
+      linear-gradient(to top, rgb(8 12 24 / 0.88) 0%, rgb(8 12 24 / 0.55) 38%, transparent 70%),
+      radial-gradient(ellipse at center, transparent 55%, rgb(0 0 0 / 0.45) 100%);
+    pointer-events: none;
+  }
+
+  .ti__saga :global(.ti__saga-card) {
+    position: relative;
+    width: min(720px, 100%);
+    color: #f4efe2;
+    text-align: center;
+    text-shadow: 0 1px 2px #000;
+  }
+
+  .ti__saga :global(.ti__saga-card > *) {
+    animation: saga-in 1400ms ease-out both;
+  }
+
+  .ti__saga :global(.ti__saga-kicker) {
+    margin: 0;
+    font-family: var(--ti-pixel);
+    font-size: 13px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #f2c86b;
+  }
+
+  .ti__saga :global(.ti__saga-name) {
+    margin: 4px 0 12px;
+    font-family: var(--ti-pixel);
+    font-size: clamp(28px, 5.4vw, 54px);
+    font-weight: 400;
+    letter-spacing: 0.04em;
+    animation-delay: 200ms;
+  }
+
+  .ti__saga :global(.ti__saga-myth) {
+    margin: 0 0 14px;
+    font-family: Georgia, 'Times New Roman', serif;
+    font-size: clamp(14px, 2vw, 19px);
+    font-style: italic;
+    line-height: 1.5;
+    animation-delay: 1200ms;
+  }
+
+  .ti__saga :global(.ti__saga-label) {
+    margin: 0;
+    font-family: var(--ti-pixel);
+    font-size: 12px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #b7a3e8;
+    animation-delay: 3200ms;
+  }
+
+  .ti__saga :global(.ti__saga-prophecy) {
+    margin: 2px 0 16px;
+    font-family: Georgia, 'Times New Roman', serif;
+    font-size: clamp(15px, 2.2vw, 21px);
+    color: #e6dcff;
+    animation-delay: 3400ms;
+  }
+
+  .ti__saga :global(.ti__saga-begin) {
+    margin: 0;
+    font-family: var(--ti-pixel);
+    font-size: 16px;
+    animation-delay: 4600ms;
+  }
+
+  .ti__saga :global(.ti__saga-begin span) {
+    display: inline-block;
+    padding: 6px 16px;
+    color: #1b1b1b;
+    background: #f2c86b;
+    border: 2px solid #1b1b1b;
+    text-shadow: none;
+  }
+
+  .ti__saga :global(.ti__saga-begin small) {
+    display: block;
+    margin-top: 6px;
+    font-size: 11px;
+    opacity: 0.7;
+  }
+
+  @keyframes saga-in {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ti__saga :global(.ti__saga-card > *) {
+      animation-duration: 1ms;
+      animation-delay: 0ms;
+    }
+  }
+
+  /* The Saga tab */
+  .ti__saga-new {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+
+  .ti__saga-pick {
+    display: grid;
+    gap: 2px;
+    font-size: 12px;
+  }
+
+  .ti__saga-pick select {
+    min-height: 32px;
+    font: inherit;
+    font-size: 14px;
+  }
+
+  .ti__saga-body :global(.ti__saga-tname) {
+    margin: 4px 0 0;
+    font-family: var(--ti-pixel);
+    font-size: 22px;
+    font-weight: 400;
+  }
+
+  .ti__saga-body :global(.ti__saga-tkicker) {
+    margin: 0 0 4px;
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  .ti__saga-body :global(.ti__saga-h) {
+    margin: 12px 0 2px;
+    font-family: var(--ti-pixel);
+    font-size: 14px;
+    font-weight: 400;
+  }
+
+  .ti__saga-body :global(.ti__saga-tmyth) {
+    margin: 0 0 4px;
+    font-family: Georgia, 'Times New Roman', serif;
+    font-style: italic;
+    line-height: 1.45;
+  }
+
+  .ti__saga-body :global(.ti__saga-relics) {
+    margin: 0;
+    padding-left: 18px;
+    font-size: 13px;
+  }
+
+  .ti__saga-body :global(.ti__nat-list) {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    gap: 8px;
+    margin: 4px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .ti__saga-body :global(.ti__nat) {
+    padding: 6px 8px;
+    background: var(--bg);
+    border: 2px solid var(--ink);
+  }
+
+  .ti__saga-body :global(.ti__nat-grid) {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 2px 6px;
+    align-items: center;
+    margin-top: 4px;
+    font-size: 11px;
+  }
+
+  .ti__saga-body :global(.ti__nat-lo) {
+    text-align: right;
+    color: var(--muted);
+  }
+
+  .ti__saga-body :global(.ti__nat-hi) {
+    color: var(--muted);
+  }
+
+  .ti__saga-body :global(.ti__nat-bar) {
+    position: relative;
+    height: 6px;
+    background: linear-gradient(to right, #d9d0b4, #b9a97f);
+    border: 1px solid var(--ink);
+  }
+
+  .ti__saga-body :global(.ti__nat-bar i) {
+    position: absolute;
+    top: -3px;
+    width: 4px;
+    height: 10px;
+    margin-left: -2px;
+    background: var(--ink);
+  }
+
+  /* Update 4, phase G: the Story tab of the Rules window */
+  .ti__rtabs {
+    margin-bottom: 6px;
+  }
+
+  .ti__story :global(.ti__story-act) {
+    font-family: var(--ti-pixel);
+    font-size: 15px;
+  }
+
+  .ti__story :global(.ti__story-act small),
+  .ti__story :global(.ti__story-tension small),
+  .ti__story :global(.ti__story-cast small) {
+    color: var(--muted);
+    font-family: inherit;
+    font-size: 11px;
+  }
+
+  .ti__story :global(.ti__story-meter) {
+    position: relative;
+    height: 10px;
+    margin: 6px 0 2px;
+    background: #d9d0b4;
+    border: 2px solid var(--ink);
+  }
+
+  .ti__story :global(.ti__story-meter i) {
+    position: absolute;
+    inset: 0 auto 0 0;
+    background: linear-gradient(to right, var(--ti-green), var(--ti-gold) 55%, var(--ti-red));
+    background-size: 300px 100%;
+  }
+
+  .ti__story :global(.ti__story-meter span) {
+    position: absolute;
+    top: -5px;
+    bottom: -5px;
+    width: 3px;
+    margin-left: -1px;
+    background: var(--ink);
+  }
+
+  .ti__story :global(.ti__story-tension) {
+    margin: 2px 0 4px;
+    font-size: 12px;
+  }
+
+  .ti__story :global(.ti__story-curve) {
+    display: block;
+    width: 100%;
+    height: 54px;
+    background: rgb(0 0 0 / 0.04);
+    border: 1px solid rgb(0 0 0 / 0.2);
+  }
+
+  .ti__story :global(.ti__story-line) {
+    fill: none;
+    stroke: var(--ti-red);
+    stroke-width: 2;
+    vector-effect: non-scaling-stroke;
+  }
+
+  .ti__story :global(.ti__story-want) {
+    stroke: var(--ink);
+    stroke-dasharray: 4 4;
+    stroke-width: 1;
+    vector-effect: non-scaling-stroke;
+    opacity: 0.5;
+  }
+
+  .ti__story :global(.ti__story-h) {
+    margin: 12px 0 4px;
+    font-family: var(--ti-pixel);
+    font-size: 14px;
+    font-weight: 400;
+  }
+
+  .ti__story :global(.ti__story-cast) {
+    display: grid;
+    gap: 3px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: 12px;
+  }
+
+  .ti__story :global(.ti__story-cast li) {
+    display: grid;
+    grid-template-columns: 104px auto 1fr;
+    gap: 6px;
+    align-items: baseline;
+  }
+
+  .ti__story :global(.ti__story-cast li.is-gone) {
+    opacity: 0.55;
+  }
+
+  .ti__story :global(.ti__story-role) {
+    color: var(--muted);
+    font-size: 11px;
+  }
+
+  .ti__story :global(.ti__story-who) {
+    padding: 0;
+    color: var(--ink);
+    background: none;
+    border: 0;
+    font: inherit;
+    font-weight: 700;
+    text-align: left;
+    text-decoration: underline dotted;
+    cursor: pointer;
+  }
+
+  .ti__story :global(.ti__story-who:disabled) {
+    text-decoration: line-through;
+    cursor: default;
+  }
+
+  .ti__story :global(.ti__story-threads) {
+    margin: 0;
+    padding-left: 18px;
+    font-size: 12px;
   }
 
   .ti__cine-chapter {

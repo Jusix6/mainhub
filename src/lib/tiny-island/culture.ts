@@ -131,7 +131,7 @@ function makeWork(sim: Sim, v: Village, artist: Ref, h?: Human, kind?: WorkKind)
       nature();
     }
     pieces.push({ kind: 'statue', x: spot.x, y: spot.y, work: work.id });
-    sim.puff(spot.x + 0.5, spot.y, 8, ['#ffffff', '#c3c6cc', '#ffe066']);
+    sim.puff(spot.x + 0.5, spot.y, 8, ['#ffffff', '#c7dcd0', '#f9c22b']);
   } else if (kind === 'mural') {
     const house = bare[Math.floor(r() * bare.length)];
     if (!house) return;
@@ -161,7 +161,7 @@ function makeWork(sim: Sim, v: Village, artist: Ref, h?: Human, kind?: WorkKind)
   // A gift of the gods has its own line in the chronicle (giftBuilding)
   if (!h) return;
   story(h, sim, 'artwork', String(work.id));
-  sim.puff(h.x, h.y - 0.8, 6, ['#ff5da2', '#ffe066', '#4d8dff']);
+  sim.puff(h.x, h.y - 0.8, 6, ['#f04f78', '#f9c22b', '#4d9be6']);
   sim.chronicle.add({ year: sim.year, kind: 'artwork', a: artist, v: v.name, work: { ...work }, x: v.x, y: v.y });
 }
 
@@ -219,7 +219,7 @@ export function celebrate(sim: Sim, v: Village | undefined, kind: FestivalKind) 
   sim.chronicle.add({ year: sim.year, kind: 'festival', a: { id: 0, name: v.name, people: v.people }, v: v.name, w: kind, x: v.x, y: v.y });
 }
 
-export const CONFETTI = ['#e8344a', '#ffe066', '#4d8dff', '#3ddc84', '#ff5da2', '#ffffff'];
+export const CONFETTI = ['#e83b3b', '#f9c22b', '#4d9be6', '#91db69', '#f04f78', '#ffffff'];
 
 /** Once a second: festivals start when it is time, confetti flies where one is going on. */
 export function cultureTick(sim: Sim) {
@@ -276,10 +276,7 @@ export function giftBuildingAt(sim: Sim, v: Village) {
   const p = v.people;
   if (v.ruin) return;
   let kind: BuildingKind | 'statue' | null =
-    (v.site?.kind && !SPECIAL.has(v.site.kind) ? v.site.kind : null) ??
-    nextBuilding(v, sim) ??
-    BUILDINGS.find((b) => !SPECIAL.has(b) && !v.buildings.some((x) => x.kind === b)) ??
-    null;
+    (v.site?.kind && !SPECIAL.has(v.site.kind) ? v.site.kind : null) ?? nextBuilding(v, sim) ?? BUILDINGS.find((b) => !SPECIAL.has(b) && !v.buildings.some((x) => x.kind === b)) ?? null;
   if (kind && SPECIAL.has(kind as BuildingKind)) kind = 'statue';
   let spot: { x: number; y: number } | null = null;
   if (kind === 'wall') spot = { x: v.x, y: v.y };
@@ -294,7 +291,7 @@ export function giftBuildingAt(sim: Sim, v: Village) {
     if (kind === 'wall') v.wallHp = undefined;
     else layStreet(sim, v, spot.x, spot.y);
   }
-  sim.puff(v.x + 0.5, v.y - 0.5, 16, ['#ffe066', '#ffffff', '#4d8dff']);
+  sim.puff(v.x + 0.5, v.y - 0.5, 16, ['#f9c22b', '#ffffff', '#4d9be6']);
   sim.chronicle.add({ year: sim.year, kind: 'gift', a: { id: 0, name: v.name, people: p }, v: v.name, w: kind ?? 'statue', x: v.x, y: v.y });
 }
 

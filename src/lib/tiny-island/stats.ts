@@ -59,7 +59,10 @@ export function chartSvg(history: Snapshot[], names: Record<People, string>, yea
     })
     .join('');
   const labels = ends
-    .map((e) => `<circle cx="${W - PAD.r + 6}" cy="${e.y}" r="3" fill="${PEOPLE_COLORS[e.p].cloth}" stroke="#111" stroke-width="1"/><text x="${W - PAD.r + 12}" y="${e.y + 3.5}" class="ti-s__label">${esc(names[e.p])} ${e.n}</text>`)
+    .map(
+      (e) =>
+        `<circle cx="${W - PAD.r + 6}" cy="${e.y}" r="3" fill="${PEOPLE_COLORS[e.p].cloth}" stroke="#2e222f" stroke-width="1"/><text x="${W - PAD.r + 12}" y="${e.y + 3.5}" class="ti-s__label">${esc(names[e.p])} ${e.n}</text>`,
+    )
     .join('');
 
   let tip = '';
@@ -68,7 +71,7 @@ export function chartSvg(history: Snapshot[], names: Record<People, string>, yea
     const x = sx(s.year);
     tip =
       `<line x1="${x}" x2="${x}" y1="${PAD.t}" y2="${H - PAD.b}" class="ti-s__cross"/>` +
-      shown.map((p) => `<circle cx="${x}" cy="${sy(s.counts[p])}" r="4" fill="${PEOPLE_COLORS[p].cloth}" stroke="#fff" stroke-width="2"/>`).join('');
+      shown.map((p) => `<circle cx="${x}" cy="${sy(s.counts[p])}" r="4" fill="${PEOPLE_COLORS[p].cloth}" stroke="#ffffff" stroke-width="2"/>`).join('');
   }
   return `<svg viewBox="0 0 ${W} ${H}" class="ti-s__svg" role="img">${grid}${axis}${lines}${labels}${tip}</svg>`;
 }

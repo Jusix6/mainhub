@@ -18,16 +18,16 @@ export const PLAYABLE = ['coast', 'forest', 'mountain', 'steppe'] as const satis
 
 /** Clothing colours per people (roofs and flags later use them too). */
 export const PEOPLE_COLORS: Record<People, { cloth: string; dark: string }> = {
-  coast: { cloth: '#3b7ddd', dark: '#24529b' },
-  forest: { cloth: '#3aa64b', dark: '#25733a' },
-  mountain: { cloth: '#9097a6', dark: '#5f6573' },
-  steppe: { cloth: '#d9443a', dark: '#9c2a23' },
-  islanders: { cloth: '#f08c2e', dark: '#a85a17' },
+  coast: { cloth: '#4d65b4', dark: '#484a77' },
+  forest: { cloth: '#1ebc73', dark: '#239063' },
+  mountain: { cloth: '#9babb2', dark: '#7f708a' },
+  steppe: { cloth: '#e83b3b', dark: '#b33831' },
+  islanders: { cloth: '#f79617', dark: '#cd683d' },
 };
 
-export const SKINS = ['#f3d2b3', '#e2b48c', '#c68b5e', '#8d5a3b', '#5e3b26'];
-export const HAIRS = ['#2b1d14', '#5a3b22', '#a8662c', '#e3c06b', '#1a1a1a', '#7a2e1b'];
-export const GREY_HAIR = '#d9d9d9';
+export const SKINS = ['#fdcbb0', '#fca790', '#e6904e', '#9e4539', '#6e2727'];
+export const HAIRS = ['#2e222f', '#4c3e24', '#cd683d', '#fbb954', '#2e222f', '#6e2727'];
+export const GREY_HAIR = '#c7dcd0';
 
 export type AnimalKind = 'sheep' | 'chicken' | 'wolf' | 'horse' | 'cow';
 
@@ -156,7 +156,37 @@ export type Thought = 'heart' | 'sword' | 'tear' | 'food' | 'note' | 'light' | '
 /** One line in a person's life story; `other` is a name, kept as text. */
 export interface StoryEntry {
   year: number;
-  kind: 'arrive' | 'born' | 'couple' | 'child' | 'adopt' | 'adopted' | 'widowed' | 'friend' | 'rival' | 'brawl' | 'founded' | 'leader' | 'moved' | 'joined' | 'conquered' | 'invented' | 'crowned' | 'deposed' | 'artwork' | 'separated' | 'eloped' | 'avenged' | 'mentor' | 'student' | 'royalWedding' | 'banished' | 'battle' | 'discovered' | 'colony' | 'joinedPeople';
+  kind:
+    | 'arrive'
+    | 'born'
+    | 'couple'
+    | 'child'
+    | 'adopt'
+    | 'adopted'
+    | 'widowed'
+    | 'friend'
+    | 'rival'
+    | 'brawl'
+    | 'founded'
+    | 'leader'
+    | 'moved'
+    | 'joined'
+    | 'conquered'
+    | 'invented'
+    | 'crowned'
+    | 'deposed'
+    | 'artwork'
+    | 'separated'
+    | 'eloped'
+    | 'avenged'
+    | 'mentor'
+    | 'student'
+    | 'royalWedding'
+    | 'banished'
+    | 'battle'
+    | 'discovered'
+    | 'colony'
+    | 'joinedPeople';
   other?: string;
 }
 
@@ -360,6 +390,20 @@ export interface Slash {
 }
 
 /** A tiny puff (dust, stars) for hits and kills: cute, no blood. */
+/**
+ * Something for the eye (Update 4, phase E): the renderer turns it into an
+ * effect and a sound when it happens on screen. Not saved.
+ */
+export interface Fx {
+  kind: 'birth' | 'wedding' | 'built' | 'clash' | 'ghost';
+  /** Tiles. */
+  x: number;
+  y: number;
+  /** Peoples (the two of a wedding). */
+  p?: People;
+  q?: People;
+}
+
 export interface Puff {
   x: number;
   y: number;
@@ -427,17 +471,7 @@ function base(kind: Agent['kind'], x: number, y: number, time: number, ageYears:
   };
 }
 
-export function makeHuman(
-  x: number,
-  y: number,
-  people: People,
-  female: boolean,
-  name: string,
-  time: number,
-  ageYears: number,
-  rand: Rand,
-  traits: Trait[],
-): Human {
+export function makeHuman(x: number, y: number, people: People, female: boolean, name: string, time: number, ageYears: number, rand: Rand, traits: Trait[]): Human {
   return {
     ...base('human', x, y, time, ageYears, rand),
     kind: 'human',

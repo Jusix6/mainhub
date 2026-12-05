@@ -10,6 +10,7 @@
 import { buildingAt } from './building-panel';
 import { Cinema, type CinemaStrings } from './cinema';
 import { Music } from './music';
+import { Sounds } from './sounds';
 import { heatwave, hurricane, rain, strike, wakeVolcano } from './disasters';
 import { Editor, type EditorStrings } from './editor';
 import { Camera } from './camera';
@@ -20,6 +21,9 @@ import { load, save, savedSummary } from './save';
 import { Sim } from './sim';
 import { Controls, type Strings } from './ui';
 import { TILE, World } from './world';
+import { STARTS, rollSaga, type StartKind } from './saga';
+import { islandShot, TitleCard, type SagaStrings } from './saga-card';
+import { storyKey, storyPanel, type StoryStrings } from './story-panel';
 
 const AUTOSAVE_MS = 60_000;
 
@@ -33,6 +37,8 @@ interface MainStrings {
   disasters?: { onlyMountains: string };
   cinema?: Omit<CinemaStrings, 'peoples'>;
   ages?: Record<string, string>;
+  saga?: SagaStrings;
+  story?: StoryStrings;
 }
 
 /** Seeds from a link: letters, digits and dashes, short. */
@@ -107,23 +113,33 @@ export function start(root: HTMLElement): () => void {
   /** The camera on the island: on a big world the main island, else all of it. */
   const frameIsland = () => {
     cam.setWorld(world.w * TILE, world.h * TILE);
-    const main = world.islands.find((is) => is.main);
-    cam.frame(main ? { x: main.x * TILE, y: main.y * TILE, w: main.rx * 2.3 * TILE, h: main.ry * 2.4 * TILE } : undefined);
+    const shot = islandShot(world, cam);
+    cam.x = shot.x;
+    cam.y = shot.y;
+    cam.zoom = shot.zoom;
+    cam.clamp();
   };
 
   /** A fresh island: from a seed (two peoples), or the empty beach. */
-  const fresh = (seed: string) => {
-    if (seed === 'empty') world.generateEmpty();
-    else world.generate(seed);
+  const fresh = (seed: string, start?: StartKind) => {
+    // Every world starts differently (Update 4, phase F): name, shape, start, myth and prophecy come from the seed
+    const saga = seed === 'empty' ? null : rollSaga(seed, { start });
+    if (!saga) world.generateEmpty();
+    else world.generate(seed, saga.shape, { apart: saga.start === 'apart', scarce: saga.start === 'scarce' });
     sim.reset();
-    if (seed !== 'empty') sim.populate();
+    sim.saga = saga;
+    renderer.effects.clear();
+    if (saga) sim.populate();
     panels.select(null);
     showSeed();
     frameIsland();
   };
 
   const controls = new Controls(root, canvas, S, world, sim, cam, {
-    onRandom: () => fresh(newSeed()),
+    onRandom: () => {
+      fresh(newSeed(), pickedStart());
+      tell();
+    },
     onTap: (x, y) => {
       // A village sign opens the profile of the place
       const sign = renderer.villageAt(x, y);
@@ -183,9 +199,71 @@ export function start(root: HTMLElement): () => void {
 
   /* ---- start screen ------------------------------------------------------------ */
 
-  const shared = cleanSeed(new URLSearchParams(location.search).get('world'));
+  const params = new URLSearchParams(location.search);
+  const shared = cleanSeed(params.get('world'));
+  const sharedStart = STARTS.find((k) => k === params.get('start'));
   const summary = savedSummary();
-  const play = () => {
+
+  /* ---- the story of the world (Update 4, phase F) ----------------------------------- */
+
+  const sagaS = S.saga!;
+  const sagaView = $('[data-saga-card]');
+  const card = sagaView ? new TitleCard(sagaView, sagaS, S.peoples, cam, () => frameIsland()) : null;
+  /** The title card of a new world (not after loading one that was already told). */
+  let stopCinema = () => {};
+  const tell = () => {
+    if (!card || !sim.saga || sim.saga.told) return;
+    stopCinema();
+    controls.toggleWindow(null);
+    card.show(sim, world);
+  };
+  const startSelect = $<HTMLSelectElement>('[data-saga-start]');
+  /** The start picked in the Saga tab for the next new world (none: rolled). */
+  const pickedStart = () => STARTS.find((k) => k === startSelect?.value);
+  if (startSelect && sharedStart) startSelect.value = sharedStart;
+  const sagaBox = $('[data-saga]');
+  let sagaKey = '';
+  const renderSaga = () => {
+    if (!sagaBox || sagaBox.closest<HTMLElement>('[data-panel]')?.hidden || sagaBox.closest<HTMLElement>('[data-win]')?.hidden) return;
+    const key = TitleCard.key(sim);
+    if (key === sagaKey) return;
+    sagaKey = key;
+    sagaBox.innerHTML = TitleCard.panel(sim, sagaS, S.peoples);
+  };
+  // The Story tab of the Rules window (phase G): what the narrator is doing
+  const storyBox = $('[data-story]');
+  let storyKeyNow = '';
+  const renderStory = () => {
+    if (!storyBox || !S.story || storyBox.closest<HTMLElement>('[data-panel]')?.hidden || storyBox.closest<HTMLElement>('[data-win]')?.hidden) return;
+    const key = storyKey(sim);
+    if (key === storyKeyNow) return;
+    storyKeyNow = key;
+    storyBox.innerHTML = storyPanel(sim, S.story, S.peoples, S.chronicle.acts);
+  };
+  root.addEventListener(
+    'click',
+    (e) => {
+      const t = e.target as Element;
+      const who = t.closest<HTMLElement>('[data-story-person]');
+      if (who) {
+        panels.select(Number(who.dataset.storyPerson));
+        return;
+      }
+      if (t.closest('[data-tab="story"], [data-win-open="rules"]')) storyKeyNow = '';
+      if (t.closest('[data-saga-new]')) {
+        fresh(newSeed(), pickedStart());
+        sagaKey = '';
+        tell();
+      } else if (t.closest('[data-saga-show]') && sim.saga) {
+        sim.saga.told = false;
+        tell();
+      } else if (t.closest('[data-tab="saga"], [data-win-open="world"]')) sagaKey = '';
+    },
+    { signal: ac.signal },
+  );
+  window.addEventListener('keydown', (e) => card?.key(e) && e.stopImmediatePropagation(), { capture: true, signal: ac.signal });
+
+  const play = (story = true) => {
     playing = true;
     if (startScreen) startScreen.hidden = true;
     controls.setSpeed(1);
@@ -193,13 +271,15 @@ export function start(root: HTMLElement): () => void {
     if (shared) {
       const url = new URL(location.href);
       url.searchParams.delete('world');
+      url.searchParams.delete('start');
       history.replaceState(history.state, '', url);
     }
+    if (story) tell();
   };
 
   // Behind the start screen: the saved island, or a fresh one to look at
   if (summary && !shared) load(sim, world);
-  else fresh(shared || newSeed());
+  else fresh(shared || newSeed(), sharedStart);
   syncRules();
   showSeed();
   controls.setSpeed(summary && !shared ? 0 : 1);
@@ -220,16 +300,17 @@ export function start(root: HTMLElement): () => void {
       (e) => {
         const t = e.target as Element;
         if (t.closest('[data-start-continue]')) {
-          if (!load(sim, world)) fresh(newSeed());
+          const loaded = load(sim, world);
+          if (!loaded) fresh(newSeed());
           syncRules();
           showSeed();
           frameIsland();
-          play();
+          play(!loaded);
         } else if (t.closest('[data-start-shared]')) {
-          fresh(shared);
+          fresh(shared, sharedStart);
           play();
         } else if (t.closest('[data-start-random]')) {
-          fresh(newSeed());
+          fresh(newSeed(), pickedStart());
           play();
         } else if (t.closest('[data-start-empty]')) {
           fresh('empty');
@@ -262,6 +343,8 @@ export function start(root: HTMLElement): () => void {
     async () => {
       const url = new URL(location.pathname, location.origin);
       url.searchParams.set('world', world.seed);
+      // A picked start goes along (a rolled one comes from the seed anyway)
+      if (sim.saga?.picked) url.searchParams.set('start', sim.saga.start);
       try {
         await navigator.clipboard.writeText(url.href);
         shareBtn.textContent = S.start.copied;
@@ -296,13 +379,24 @@ export function start(root: HTMLElement): () => void {
   /* ---- cinema mode and music (Update 3, phase G) --------------------------------------- */
 
   const music = new Music();
+  // Sounds around and for events (Update 4, phase E), off until the player turns them on
+  const sounds = new Sounds();
+  renderer.effects.sounds = sounds;
   const cinemaView = $('[data-cinema-view]')!;
   const describe = (e: Parameters<Panels['text']>[0]) => {
     const tmp = document.createElement('span');
     tmp.innerHTML = panels.text(e);
     return tmp.textContent ?? '';
   };
-  const cinema = new Cinema(sim, cam, cinemaView, { ...(S.cinema as Omit<CinemaStrings, 'peoples' | 'jobs' | 'buildings'>), peoples: S.peoples, jobs: S.jobs, buildings: S.buildings }, describe, music, (k) => S.ages?.[k] ?? k);
+  const cinema = new Cinema(
+    sim,
+    cam,
+    cinemaView,
+    { ...(S.cinema as Omit<CinemaStrings, 'peoples' | 'jobs' | 'buildings'>), peoples: S.peoples, jobs: S.jobs, buildings: S.buildings },
+    describe,
+    music,
+    (k) => S.ages?.[k] ?? k,
+  );
   let musicOn = false;
   let musicTouched = false;
   let moodAt = 0;
@@ -323,6 +417,9 @@ export function start(root: HTMLElement): () => void {
     cinema.start();
     if (!musicOn) music.setMood(null);
   };
+  stopCinema = () => {
+    if (cinema.active) toggleCinema();
+  };
   // Esc, K or a click on the picture ends it
   cinemaView.addEventListener('click', () => toggleCinema(), { signal: ac.signal });
   window.addEventListener(
@@ -341,6 +438,9 @@ export function start(root: HTMLElement): () => void {
         musicTouched = true;
         if (musicOn) music.start();
         music.setMood(musicOn ? (cinema.active ? (music.mood ?? 'peace') : Cinema.worldMood(sim)) : null);
+      } else if (t.matches('[data-sound]')) {
+        if (t.checked) sounds.start();
+        else sounds.stop();
       } else if (t.matches('[data-cine-clean]')) {
         cinema.clean = t.checked;
         cinemaView.classList.toggle('is-clean', t.checked);
@@ -352,7 +452,10 @@ export function start(root: HTMLElement): () => void {
     'input',
     (e) => {
       const t = e.target as HTMLInputElement;
-      if (t.matches('[data-volume]')) music.setVolume(Number(t.value));
+      if (t.matches('[data-volume]')) {
+        music.setVolume(Number(t.value));
+        sounds.setVolume(Number(t.value));
+      }
     },
     { signal: ac.signal },
   );
@@ -364,6 +467,11 @@ export function start(root: HTMLElement): () => void {
     last = now;
     // Cinema mode (Update 3): the director moves the camera, slow motion at climaxes
     const scale = cinema.update(now, dt);
+    card?.update(dt);
+    if (now - moodAt > 1000) {
+      renderSaga();
+      renderStory();
+    }
     sim.advance(dt * scale);
     if (now - moodAt > 1000) {
       moodAt = now;
@@ -382,11 +490,13 @@ export function start(root: HTMLElement): () => void {
   raf = requestAnimationFrame(frame);
   root.classList.add('is-ready');
   // Local development only: lets tests fast-forward the island from the console
-  if (import.meta.env.DEV) (window as unknown as { tinyIsland: unknown }).tinyIsland = { sim, cam, panels, world, renderer, cinema, music, save: () => save(sim, world), load: () => load(sim, world) };
+  if (import.meta.env.DEV)
+    (window as unknown as { tinyIsland: unknown }).tinyIsland = { sim, cam, panels, world, renderer, cinema, music, sounds, save: () => save(sim, world), load: () => load(sim, world) };
 
   return () => {
     store();
     music.stop();
+    sounds.dispose();
     cancelAnimationFrame(raf);
     window.clearInterval(autosave);
     ac.abort();

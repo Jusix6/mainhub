@@ -28,6 +28,7 @@
  * of its warriors or when one side is gone. Then a peace treaty holds for 15
  * years (the mood cannot sink below -40); a beaten side pays tribute.
  */
+import { natureOf } from './saga';
 import { ageIndex, knows } from './inventions';
 import { armyTag, assignUnits, endBattles, findBattles, muster, releaseUnits, UNIT } from './armies';
 import { canShip, ferryHome, shipArmy } from './ships';
@@ -129,7 +130,11 @@ export function shiftMood(sim: Sim, a: People, b: People, d: number) {
   if (a === b) return;
   const k = pairKey(a, b);
   const before = sim.mood.get(k) ?? 0;
-  setMood(sim, sim.mood, k, before, before + (d < 0 ? d * sim.rules.aggression : d));
+  // The peoples' characters in this world (phase F): warlike peoples hold grudges longer, open ones make friends faster
+  const na = natureOf(sim.saga, a);
+  const nb = natureOf(sim.saga, b);
+  const step = d < 0 ? d * sim.rules.aggression * (1 + 0.25 * (na.war + nb.war)) : d * (1 + 0.2 * (na.open + nb.open));
+  setMood(sim, sim.mood, k, before, before + step);
 }
 
 /** The same between two villages of one people (feuds). */
@@ -418,10 +423,11 @@ function declare(sim: Sim, a: People, b: People, by: Map<People, Village[]>, all
   }
   // The leader of the village of `a` closest to `b` declares it
   let best: { v: Village; d: number } | null = null;
-  for (const va of by.get(a) ?? []) for (const vb of by.get(b) ?? []) {
-    const d = Math.hypot(va.x - vb.x, va.y - vb.y);
-    if (!best || d < best.d) best = { v: va, d };
-  }
+  for (const va of by.get(a) ?? [])
+    for (const vb of by.get(b) ?? []) {
+      const d = Math.hypot(va.x - vb.x, va.y - vb.y);
+      if (!best || d < best.d) best = { v: va, d };
+    }
   // A kingdom's war is declared by the king from the capital
   const kingdom = sim.kingdoms.get(a);
   const king = kingdom?.king !== undefined ? (sim.byId(kingdom.king) as Human | undefined) : undefined;
@@ -585,24 +591,31 @@ function armyTick(sim: Sim) {
       const sea = !target && canShip(sim, v);
       if (sea) target = nearestTarget(sim, war, other(side), v, true);
       if (!target) continue;
-      const ready = sim.humans.filter(
-        (h) => h.village === v.id && isWarrior(h, sim) && h.hp > h.maxHp * 0.6 && !armyOf(sim, h) && Math.hypot(h.x - v.x, h.y - v.y) < 25,
-      );
+      const ready = sim.humans.filter((h) => h.village === v.id && isWarrior(h, sim) && h.hp > h.maxHp * 0.6 && !armyOf(sim, h) && Math.hypot(h.x - v.x, h.y - v.y) < 25);
       if (ready.length < 3) continue;
       // The leader, else the one with the most courage and wits
       const general = ready.find((h) => h.id === v.leader) ?? [...ready].sort((x, y) => stat(y, 'courage') + stat(y, 'intelligence') - stat(x, 'courage') - stat(x, 'intelligence'))[0];
       // Phase F: the levy joins the warriors (up to 30 % of the grown-ups, at most 150)
       const neighbours =
-        war.va === undefined
-          ? sim.villages.filter((o) => !o.ruin && o !== v && o.people === v.people && Math.hypot(o.x - v.x, o.y - v.y) < 35 && !sim.armies.some((a) => a.from === o.id))
-          : [];
+        war.va === undefined ? sim.villages.filter((o) => !o.ruin && o !== v && o.people === v.people && Math.hypot(o.x - v.x, o.y - v.y) < 35 && !sim.armies.some((a) => a.from === o.id)) : [];
       const members = muster(sim, v, ready, neighbours);
       const levy = members.length - ready.length;
       if (levy > 0) war.warriors[sideKey(war, side)] = (war.warriors[sideKey(war, side)] ?? 0) + levy;
       // The levy of the neighbours needs a little longer to come; those places raise no army of their own for now
       const far = members.some((h) => h.village !== v.id);
       for (const o of neighbours) if (members.some((h) => h.village === o.id)) o.armyAt = sim.time + 40;
-      const army: Army = { id: sim.nextArmyId++, war: key, people: v.people, from: v.id, target: target.id, general: general.id, members: members.map((h) => h.id), state: 'gather', until: sim.time + (far ? 25 : 12), sea };
+      const army: Army = {
+        id: sim.nextArmyId++,
+        war: key,
+        people: v.people,
+        from: v.id,
+        target: target.id,
+        general: general.id,
+        members: members.map((h) => h.id),
+        state: 'gather',
+        until: sim.time + (far ? 25 : 12),
+        sea,
+      };
       sim.armies.push(army);
       for (const h of members) equip(h, v);
       assignUnits(sim, army, members, v);
@@ -691,13 +704,13 @@ function armyTick(sim: Sim) {
       if (at) {
         const ang = sim.rand() * Math.PI * 2;
         const ring = livingRadius(target) + 1;
-        sim.puff(target.x + 0.5 + Math.cos(ang) * ring, target.y + 0.5 + Math.sin(ang) * ring, 4, ['#b4b9c2', '#8d929c', '#ffffff']);
+        sim.puff(target.x + 0.5 + Math.cos(ang) * ring, target.y + 0.5 + Math.sin(ang) * ring, 4, ['#c7dcd0', '#9babb2', '#ffffff']);
       }
       if (target.wallHp <= 0) {
         target.buildings = target.buildings.filter((b) => b.kind !== 'wall');
         target.wallHp = undefined;
         army.state = 'march';
-        sim.puff(target.x + 0.5, target.y, 16, ['#b4b9c2', '#8d929c', '#ffffff', '#ffe066']);
+        sim.puff(target.x + 0.5, target.y, 16, ['#c7dcd0', '#9babb2', '#ffffff', '#f9c22b']);
         sim.chronicle.add({ year: sim.year, kind: 'breach', a: refOf(general), v: from.name, w: target.name, x: target.x, y: target.y });
       }
     }
@@ -814,7 +827,7 @@ function conquer(sim: Sim, v: Village, winner: People, by: Human) {
     const r = sim.registry.get(h.id);
     if (r) r.people = winner;
   }
-  sim.puff(v.x + 0.5, v.y, 10, ['#ffffff', '#ffe066', '#f1e2c4']);
+  sim.puff(v.x + 0.5, v.y, 10, ['#ffffff', '#f9c22b', '#fdcbb0']);
   sim.chronicle.add({ year: sim.year, kind: 'conquest', a: refOf(by), v: v.name, p: winner, q: loser, x: v.x, y: v.y });
 }
 
@@ -830,7 +843,7 @@ function subdue(sim: Sim, v: Village, by: Human) {
   }
   v.leader = undefined;
   for (const h of sim.humans) if (h.village === v.id) story(h, sim, 'conquered', v.name);
-  sim.puff(v.x + 0.5, v.y, 10, ['#ffffff', '#ffe066', '#f1e2c4']);
+  sim.puff(v.x + 0.5, v.y, 10, ['#ffffff', '#f9c22b', '#fdcbb0']);
   sim.chronicle.add({ year: sim.year, kind: 'subdued', a: refOf(by), v: winner?.name ?? '', w: v.name, x: v.x, y: v.y });
   // Kingdoms: rebels who take the capital overthrow the king, beaten rebels come back
   if (winner) onSubdued(sim, v, winner);

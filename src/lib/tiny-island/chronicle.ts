@@ -160,7 +160,15 @@ export interface ChronicleEntry {
     | 'heatwave'
     | 'godRain'
     | 'movement'
-    | 'seaRises';
+    | 'seaRises'
+    | 'oldRuins'
+    | 'exiles'
+    | 'relic'
+    | 'foreignShip'
+    | 'act'
+    | 'sign'
+    | 'chosen'
+    | 'prophecy';
   a: Ref;
   b?: Ref;
   c?: Ref;
@@ -219,6 +227,14 @@ export const TENSION: Partial<Record<ChronicleEntry['kind'], number>> = {
   godRain: 30,
   movement: 40,
   seaRises: 65,
+  oldRuins: 40,
+  exiles: 75,
+  relic: 60,
+  foreignShip: 70,
+  act: 30,
+  sign: 70,
+  chosen: 75,
+  prophecy: 100,
 };
 
 export class Chronicle {

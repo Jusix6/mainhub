@@ -61,7 +61,7 @@ export function plotTick(sim: Sim) {
   for (const p of [...sim.plots]) if (sim.time >= p.ends) resolve(sim, p);
   const busy = new Set(sim.plots.map((p) => p.by));
   for (const h of sim.humans) {
-    if (busy.has(h.id) || h.village === undefined || !schemer(h, sim) || sim.rand() > 0.015) continue;
+    if (busy.has(h.id) || h.village === undefined || !schemer(h, sim) || sim.rand() > (sim.castIds.has(h.id) ? 0.06 : 0.015)) continue;
     const plot = hatch(sim, h);
     if (plot) sim.plots.push(plot);
   }
@@ -139,7 +139,7 @@ function succeed(sim: Sim, p: Plot, h: Human, v: Village) {
       v.food = Math.floor(v.food / 2);
       v.wood = Math.floor(v.wood / 2);
       if (v.site) v.site.done = 0;
-      sim.puff(v.x + 0.5, v.y - 0.3, 18, ['#ff8a1e', '#ffe066', '#5a5a5a']);
+      sim.puff(v.x + 0.5, v.y - 0.3, 18, ['#f79617', '#f9c22b', '#625565']);
       entry(sim, 'plotSabotage', h, v);
       break;
     }

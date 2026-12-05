@@ -98,7 +98,13 @@ export const COMFORT: Partial<Record<BuildingKind, number>> = {
   park: 0.15,
 };
 
-export const comfortOf = (v: Village | undefined) => (v ? Math.min(0.5, v.buildings.reduce((s, b) => s + (COMFORT[b.kind] ?? 0), 0)) : 0);
+export const comfortOf = (v: Village | undefined) =>
+  v
+    ? Math.min(
+        0.5,
+        v.buildings.reduce((s, b) => s + (COMFORT[b.kind] ?? 0), 0),
+      )
+    : 0;
 
 export const TIERS = ['village', 'town', 'city'] as const;
 export type Tier = (typeof TIERS)[number];
@@ -169,7 +175,27 @@ const AGE_NEEDED: Partial<Record<BuildingKind, number>> = {
 /** Which special buildings a place of each tier wants, in building order. */
 const WANTED: Record<Tier, BuildingKind[]> = {
   village: ['granary', 'totem', 'smokehouse', 'harbor', 'well'],
-  town: ['granary', 'market', 'totem', 'smokehouse', 'harbor', 'well', 'smithy', 'temple', 'altar', 'townhall', 'warehouse', 'barracks', 'tavern', 'wall', 'windmill', 'library', 'castle', 'cathedral', 'lighthouse'],
+  town: [
+    'granary',
+    'market',
+    'totem',
+    'smokehouse',
+    'harbor',
+    'well',
+    'smithy',
+    'temple',
+    'altar',
+    'townhall',
+    'warehouse',
+    'barracks',
+    'tavern',
+    'wall',
+    'windmill',
+    'library',
+    'castle',
+    'cathedral',
+    'lighthouse',
+  ],
   city: [
     'granary',
     'market',
@@ -237,9 +263,8 @@ export const tierOf = (v: Village): Tier => v.tier ?? 'village';
 export function nextBuilding(v: Village, sim?: Sim): BuildingKind | null {
   if (tierOf(v) === 'village' && v.members < 6) return null;
   return (
-    WANTED[tierOf(v)].find(
-      (k) => !hasBuilding(v, k) && v.site?.kind !== k && (k !== 'harbor' || v.coast !== false) && (!NEEDS[k] || !sim || knows(sim, v.people, NEEDS[k]!)) && allowed(v, k, sim),
-    ) ?? null
+    WANTED[tierOf(v)].find((k) => !hasBuilding(v, k) && v.site?.kind !== k && (k !== 'harbor' || v.coast !== false) && (!NEEDS[k] || !sim || knows(sim, v.people, NEEDS[k]!)) && allowed(v, k, sim)) ??
+    null
   );
 }
 
@@ -268,7 +293,7 @@ export function promote(v: Village, sim: Sim, members: Human[]) {
   v.tier = next;
   const leader = v.leader !== undefined ? (sim.byId(v.leader) as Human | undefined) : undefined;
   sim.chronicle.add({ year: sim.year, kind: 'tier', a: leader ? refOf(leader) : { id: 0, name: v.name, people: v.people }, v: v.name, w: next, x: v.x, y: v.y });
-  sim.puff(v.x + 0.5, v.y, 14, ['#ffe066', '#ffffff', '#ff5da2', '#4d8dff']);
+  sim.puff(v.x + 0.5, v.y, 14, ['#f9c22b', '#ffffff', '#f04f78', '#4d9be6']);
 }
 
 const sameLeague = (sim: Sim, a: Village, b: Village) => sim.leagues.some((l) => l.members.includes(a.id) && l.members.includes(b.id));
@@ -322,5 +347,5 @@ export function trade(v: Village, sim: Sim) {
   partner.tradedWith = v.name;
   if (partner.people !== v.people) shiftMood(sim, v.people, partner.people, 3);
   else shiftVillageMood(sim, v.id, partner.id, 1);
-  for (const o of [v, partner]) sim.puff(o.x + 0.5, o.y - 0.2, 5, ['#ffe066', '#ffffff']);
+  for (const o of [v, partner]) sim.puff(o.x + 0.5, o.y - 0.2, 5, ['#f9c22b', '#ffffff']);
 }

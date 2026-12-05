@@ -154,17 +154,19 @@ const isAdult = (h: Human, sim: Sim) => stage(h, sim.time) !== 'child';
 
 /** Is something built on or right next to this tile? (Castles and pens are 5 × 5.) */
 export function taken(sim: Sim, tx: number, ty: number) {
-  return sim.villages.some(
-    (v) =>
-      (Math.abs(v.x - tx) < 2 && Math.abs(v.y - ty) < 2) ||
-      v.houses.some((h) => Math.abs(h.x - tx) < 2 && Math.abs(h.y - ty) < 2) ||
-      v.buildings.some((b) => {
-        const r = 2 + (HALF_SIZE[b.kind] ?? 0);
-        return Math.abs(b.x - tx) < r && Math.abs(b.y - ty) < r;
-      }) ||
-      !!v.art?.some((p) => p.kind === 'statue' && Math.abs(p.x - tx) < 2 && Math.abs(p.y - ty) < 2) ||
-      (v.site && Math.abs(v.site.x - tx) < 2 && Math.abs(v.site.y - ty) < 2),
-  ) || onWonder(sim, tx, ty);
+  return (
+    sim.villages.some(
+      (v) =>
+        (Math.abs(v.x - tx) < 2 && Math.abs(v.y - ty) < 2) ||
+        v.houses.some((h) => Math.abs(h.x - tx) < 2 && Math.abs(h.y - ty) < 2) ||
+        v.buildings.some((b) => {
+          const r = 2 + (HALF_SIZE[b.kind] ?? 0);
+          return Math.abs(b.x - tx) < r && Math.abs(b.y - ty) < r;
+        }) ||
+        !!v.art?.some((p) => p.kind === 'statue' && Math.abs(p.x - tx) < 2 && Math.abs(p.y - ty) < 2) ||
+        (v.site && Math.abs(v.site.x - tx) < 2 && Math.abs(v.site.y - ty) < 2),
+    ) || onWonder(sim, tx, ty)
+  );
 }
 
 /**
@@ -226,10 +228,14 @@ export function freeSpot(sim: Sim, x: number, y: number, r0: number, r1: number)
   return null;
 }
 
-function newVillage(sim: Sim, people: People, x: number, y: number): Village {
+export function newVillage(sim: Sim, people: People, x: number, y: number): Village {
   const v: Village = {
     id: sim.nextVillageId++,
-    name: villageName(sim.rand, people, sim.villages.map((o) => o.name)),
+    name: villageName(
+      sim.rand,
+      people,
+      sim.villages.map((o) => o.name),
+    ),
     people,
     x,
     y,
@@ -356,9 +362,7 @@ export function villageThink(v: Village, sim: Sim) {
   const current = v.leader !== undefined ? (sim.byId(v.leader) as Human | undefined) : undefined;
   if (!current || current.village !== v.id) {
     // Wise, brave, charismatic or ambitious grown-ups; age and charisma count, the magnetic win
-    const candidates = members.filter(
-      (h) => isAdult(h, sim) && (has(h, 'wise') || has(h, 'brave') || has(h, 'ambitious') || stat(h, 'charisma') >= 8 || hasPower(h, 'magnetic')),
-    );
+    const candidates = members.filter((h) => isAdult(h, sim) && (has(h, 'wise') || has(h, 'brave') || has(h, 'ambitious') || stat(h, 'charisma') >= 8 || hasPower(h, 'magnetic')));
     const weight = (h: Human) => ageOf(h, sim.time) / 10 + stat(h, 'charisma') + (has(h, 'ambitious') ? 2 : 0) + (hasPower(h, 'magnetic') ? 100 : 0);
     candidates.sort((a, b) => weight(b) - weight(a));
     const next = candidates[0];
@@ -430,6 +434,24 @@ export function villageThink(v: Village, sim: Sim) {
   if (members.length > crowdedAt(v, sim)) split(v, sim, members);
 }
 
+/**
+ * The house of a level nearest to the square (within `reach` tiles): upgrades start in the middle
+ * and stop short of the edge, so the rich quarter is around the square and the poor one outside (Update 4, phase D).
+ */
+function nearestHouse(v: Village, level: HouseLevel, reach = Infinity) {
+  let best: House | undefined;
+  let bestD = reach * reach;
+  for (const h of v.houses) {
+    if (h.level !== level) continue;
+    const d = (h.x - v.x) ** 2 + (h.y - v.y) ** 2;
+    if (d < bestD) {
+      best = h;
+      bestD = d;
+    }
+  }
+  return best;
+}
+
 /** Next thing to build: a new tent while there are too few houses, else an upgrade. */
 function plan(v: Village, sim: Sim, members: Human[], grownUps: number): Omit<Site, 'done' | 'needed'> | null {
   if (v.site) return null;
@@ -470,14 +492,14 @@ function plan(v: Village, sim: Sim, members: Human[], grownUps: number): Omit<Si
     const spot = bigSpot(v, sim, 2, ring + 3, ring + 10);
     if (spot) return { x: spot.x, y: spot.y, level: 0, kind: 'pen', animal };
   }
-  const tent = v.houses.find((h) => h.level === 0);
+  const tent = nearestHouse(v, 0);
   if (tent) return { x: tent.x, y: tent.y, level: 1, house: tent };
   // Stone houses and town houses need masonry
   if (!masonry) return null;
-  const wooden = v.houses.find((h) => h.level === 1);
+  const wooden = nearestHouse(v, 1, v.people === 'mountain' ? Infinity : livingRadius(v) * BALANCE.roads.stoneQuarter);
   if (wooden && (v.people === 'mountain' || members.length >= 8)) return { x: wooden.x, y: wooden.y, level: 2, house: wooden };
   // Cities build town houses with two floors
-  const stone = tierOf(v) === 'city' ? v.houses.find((h) => h.level === 2) : undefined;
+  const stone = tierOf(v) === 'city' ? nearestHouse(v, 2, livingRadius(v) * BALANCE.roads.richQuarter) : undefined;
   if (stone) return { x: stone.x, y: stone.y, level: 3, house: stone };
   return null;
 }
@@ -589,7 +611,9 @@ export function buildStep(v: Village, sim: Sim, dt: number): boolean {
     sim.chronicle.add({ year: sim.year, kind: 'building', a: { id: 0, name: v.name, people: v.people }, v: v.name, w: s.kind, x: s.x, y: s.y });
   } else if (s.house) s.house.level = s.level;
   else v.houses.push({ x: s.x, y: s.y, level: s.level, owners: [] });
-  sim.puff(s.x + 0.5, s.y, 6, ['#ffffff', '#ffe066', '#d9b98b']);
+  sim.puff(s.x + 0.5, s.y, 6, ['#ffffff', '#f9c22b', '#b2ba90']);
+  // Dust, the scaffold falls away, the house hops (phase E)
+  sim.fx.push({ kind: 'built', x: s.x + 0.5, y: s.y + 0.5 });
   v.site = null;
   // A street from the door to the square (Update 3); a castle and a pen from their gate
   if (s.kind === 'castle' || s.kind === 'pen') layStreet(sim, v, s.x, s.y + 3);

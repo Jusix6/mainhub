@@ -185,8 +185,8 @@ export function makeCouple(a: Human, b: Human, sim: Sim) {
   shiftMood(sim, a.people, b.people, 15);
   think(a, 'heart', 3, sim);
   think(b, 'heart', 3, sim);
-  // Wedding confetti
-  sim.puff(a.x, a.y - 0.5, 16, ['#ff5da2', '#ffe066', '#4d8dff', '#3ddc84', '#ffffff', '#ff8a1e']);
+  // Wedding confetti in the colours of both peoples, and bells (phase E)
+  sim.fx.push({ kind: 'wedding', x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, p: a.people, q: b.people });
   sim.chronicle.add({ year: sim.year, kind: 'couple', a: refOf(a), b: refOf(b), x: a.x, y: a.y });
   // Phase C: a couple from a big family often starts a branch with a new name
   const man = !a.female ? a : !b.female ? b : a;
@@ -237,9 +237,7 @@ export function tryBirth(h: Human, sim: Sim) {
   h.lastBirth = sim.time;
   const t = tileOf(h);
   // Children of the fertile nearly always take after that parent
-  const inherited = [h, p].flatMap((parent) =>
-    sim.rand() < (hasPower(parent, 'fertile') ? 0.95 : 0.5) && parent.traits.length ? [parent.traits[Math.floor(sim.rand() * parent.traits.length)]] : [],
-  );
+  const inherited = [h, p].flatMap((parent) => (sim.rand() < (hasPower(parent, 'fertile') ? 0.95 : 0.5) && parent.traits.length ? [parent.traits[Math.floor(sim.rand() * parent.traits.length)]] : []));
   const people = sim.rand() < 0.5 ? h.people : p.people;
   const baby = sim.addHuman(t.x, t.y, people, sim.rand() < 0.5, 0, { parents: [h, p], traits: pickTraits(sim.rand, inherited) });
   baby.hunger = 100;
@@ -251,6 +249,8 @@ export function tryBirth(h: Human, sim: Sim) {
   }
   story(h, sim, 'child', baby.name);
   story(p, sim, 'child', baby.name);
+  // A little heart rises (phase E)
+  sim.fx.push({ kind: 'birth', x: h.x, y: h.y });
   if (sim.favorites.has(h.id) || sim.favorites.has(p.id)) {
     sim.chronicle.add({ year: sim.year, kind: 'birth', a: refOf(baby), b: refOf(h), c: refOf(p), x: h.x, y: h.y });
   } else {

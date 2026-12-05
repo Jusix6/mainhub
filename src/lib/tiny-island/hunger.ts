@@ -73,7 +73,7 @@ function sendAid(sim: Sim, v: Village) {
   if (amount <= 0) return;
   donor.food -= amount;
   v.food += amount;
-  sim.puff(v.x + 0.5, v.y - 0.3, 6, ['#ffe066', '#e8c26a', '#ffffff']);
+  sim.puff(v.x + 0.5, v.y - 0.3, 6, ['#f9c22b', '#fbb954', '#ffffff']);
   if (amount >= B.aidMin) {
     sim.chronicle.add({ year: sim.year, kind: 'aid', a: { id: 0, name: donor.name, people: donor.people }, v: donor.name, w: v.name, n: amount, x: v.x, y: v.y });
   }

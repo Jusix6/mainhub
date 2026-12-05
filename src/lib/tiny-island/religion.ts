@@ -29,6 +29,7 @@
  * legends), knowledge (research), sea (better catches), fertility (more
  * children), poverty (half the brawls, a little slower work).
  */
+import { natureOf } from './saga';
 import { BALANCE } from './balance';
 import { ageOf, has, hasPower, PEOPLES, stage, stat, type Human, type People } from './agents';
 import type { Ref } from './chronicle';
@@ -42,7 +43,7 @@ export type Doctrine = (typeof DOCTRINES)[number];
 export const SYMBOLS = ['sun', 'moon', 'wave', 'flame', 'tree', 'star', 'eye', 'peak'] as const;
 export type FaithSymbol = (typeof SYMBOLS)[number];
 export const SYMBOL_ICON: Record<FaithSymbol, string> = { sun: '☀', moon: '☾', wave: '≈', flame: '♨', tree: '♣', star: '✦', eye: '◉', peak: '▲' };
-const COLORS = ['#f2b02a', '#7a4fd1', '#e8344a', '#2fb5a8', '#ff8a1e', '#4d8dff', '#c2457a', '#7fbf3f'];
+const COLORS = ['#fbb954', '#905ea9', '#e83b3b', '#0eaf9b', '#f79617', '#4d9be6', '#c32454', '#91db69'];
 const NOUNS = ['Tide', 'Ember', 'Stone', 'Moon', 'Sun', 'Oak', 'Storm', 'Star', 'River', 'Flame', 'Dawn', 'Wolf', 'Shell', 'Wind', 'Mist', 'Hearth'];
 const FORMS = ['The Way of the {n}', 'Children of the {n}', 'Order of the {n}', 'Keepers of the {n}', 'The {n} Covenant', 'Light of the {n}'];
 const SCHISM = ['Reformed', 'True', 'New', 'Free'];
@@ -110,6 +111,9 @@ export function convert(h: Human, rel: Religion, devotion: number = R.newDevotio
 }
 
 function newName(sim: Sim): string {
+  // The first faith of a world is the one its myth tells of (phase F)
+  const told = sim.saga?.faith;
+  if (told && !sim.religions.length) return told;
   for (let k = 0; k < 30; k++) {
     const name = FORMS[Math.floor(sim.rand() * FORMS.length)].replace('{n}', NOUNS[Math.floor(sim.rand() * NOUNS.length)]);
     if (!sim.religions.some((r) => r.name === name)) return name;
@@ -152,7 +156,7 @@ export function foundReligion(sim: Sim, h: Human): Religion {
   }
   sim.prophetYear = sim.year;
   sim.chronicle.add({ year: sim.year, kind: 'prophet', a: refOf(h), u: `faith:${rel.id}`, x: h.x, y: h.y });
-  sim.puff(h.x, h.y - 1, 12, ['#ffe066', '#ffffff', rel.color]);
+  sim.puff(h.x, h.y - 1, 12, ['#f9c22b', '#ffffff', rel.color]);
   return rel;
 }
 
@@ -238,7 +242,8 @@ export function religionTick(sim: Sim) {
     // Hard times bring prophets: wars, and disasters in the last ten years (Update 3)
     const chance = R.prophetChance * (1 + Math.min(2, wars / 20)) * (sim.year - sim.disasterYear < 10 ? 2 : 1);
     const called = sim.humans.filter((h) => callable(sim, h));
-    const pick = called.find(() => sim.rand() < chance);
+    // Pious peoples are called more often, sceptical ones less (phase F)
+    const pick = called.find((h) => sim.rand() < chance * (1 + 0.5 * natureOf(sim.saga, h.people).faith));
     if (pick) foundReligion(sim, pick);
   }
 
@@ -368,13 +373,11 @@ export function preach(sim: Sim, h: Human, dt: number) {
 export function pilgrimSite(sim: Sim, h: Human): HolyPlace | undefined {
   const rel = faithOf(sim, h);
   if (!rel) return undefined;
-  return rel.holy
-    .filter((p) => sim.world.sameLand(p.x, p.y, h.x, h.y) && Math.hypot(p.x - h.x, p.y - h.y) > 6)
-    .sort((a, b) => Math.hypot(a.x - h.x, a.y - h.y) - Math.hypot(b.x - h.x, b.y - h.y))[0];
+  return rel.holy.filter((p) => sim.world.sameLand(p.x, p.y, h.x, h.y) && Math.hypot(p.x - h.x, p.y - h.y) > 6).sort((a, b) => Math.hypot(a.x - h.x, a.y - h.y) - Math.hypot(b.x - h.x, b.y - h.y))[0];
 }
 
 /** Next possible pilgrimage, some years ahead (so the devout do not all go at once). */
-export const nextPilgrimage = (sim: Sim) => sim.time + (R.pilgrimYears * (0.5 + sim.rand())) * YEAR;
+export const nextPilgrimage = (sim: Sim) => sim.time + R.pilgrimYears * (0.5 + sim.rand()) * YEAR;
 
 /** Wants a priest or a missionary (jobs.ts). */
 export function faithJobs(sim: Sim, v: Village): { priest: number; missionary: number } {

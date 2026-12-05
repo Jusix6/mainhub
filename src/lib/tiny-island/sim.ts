@@ -20,6 +20,7 @@ import {
   PERKS,
   resetIds,
   rollStats,
+  SKINS,
   stat,
   YEAR,
   type Agent,
@@ -28,8 +29,10 @@ import {
   type Human,
   type Animal,
   type People,
+  type Fx,
   type Puff,
-  type Shot, type Slash,
+  type Shot,
+  type Slash,
   type Trait,
 } from './agents';
 import { Chronicle, type Ref, type Moment } from './chronicle';
@@ -55,10 +58,13 @@ import { moveTrains, roadTick, roadWork, type Highway, type Train } from './road
 import { countKill, cultureTick, onHeroDeath, type Legend, type Work } from './culture';
 import { BALANCE } from './balance';
 import { hungerTick } from './hunger';
-import { storyTick } from './storyteller';
+import { narratorTick, newStory, type Story } from './narrator';
+import { placeStart, sagaTick, SCARCE_FOOD } from './starts';
+import type { Saga } from './saga';
 import { pickName, familyName } from './names';
 import { randFor, type Rand } from './rng';
 import { T, type World } from './world';
+import { moveWeather, newWeather, weatherSecond, type Weather } from './weather';
 
 export const TICKS_PER_SECOND = 10;
 export const DAY_SECONDS = 10;
@@ -86,6 +92,8 @@ export class Sim {
   animals: Animal[] = [];
   graves: Grave[] = [];
   puffs: Puff[] = [];
+  /** Effects for the eye (births, weddings, finished houses, clashes, fallen heroes), taken by the renderer, not saved. */
+  fx: Fx[] = [];
   private byIdMap = new Map<number, Agent>();
   readonly chronicle = new Chronicle();
   villages: Village[] = [];
@@ -122,6 +130,11 @@ export class Sim {
   works: Work[] = [];
   nextWorkId = 1;
   legends: Legend[] = [];
+  /** How this world began (Update 4, phase F): name, myth, prophecy, the peoples' characters. Null on an empty world. */
+  saga: Saga | null = null;
+  /** The narrator (Update 4, phase G): acts, tension, cast, turning points; and who is in the cast now. */
+  story: Story = newStory(1);
+  readonly castIds = new Set<number>();
   /** Kingdom of each people that has one (kingdoms.ts). */
   readonly kingdoms = new Map<People, Kingdom>();
   /** What each people has invented so far (inventions.ts). */
@@ -176,6 +189,8 @@ export class Sim {
   scorched = new Map<number, number>();
   bolts: { x: number; y: number; t: number }[] = [];
   rains: { x: number; y: number; until: number }[] = [];
+  /** Update 4, phase B: wind and weather fronts (not saved). */
+  weather: Weather = newWeather();
   disasterYear = -99;
   disasterTickYear = 0;
   seaYear = 0;
@@ -211,6 +226,7 @@ export class Sim {
     this.animals = [];
     this.graves = [];
     this.puffs = [];
+    this.fx = [];
     this.byIdMap.clear();
     this.registry.clear();
     this.villages = [];
@@ -240,6 +256,9 @@ export class Sim {
     this.quietSince = 1;
     this.nextWorkId = 1;
     this.legends = [];
+    this.saga = null;
+    this.story = newStory(1);
+    this.castIds.clear();
     this.slashes = [];
     this.shots = [];
     this.stableYear = 0;
@@ -283,6 +302,7 @@ export class Sim {
     this.scorched.clear();
     this.bolts = [];
     this.rains = [];
+    this.weather = newWeather();
     this.disasterYear = -99;
     this.disasterTickYear = 0;
     this.seaYear = 0;
@@ -315,7 +335,7 @@ export class Sim {
     this.time += DT;
     this.world.growTrees(this.rand);
     // A heatwave halves what grows (Update 3)
-    this.world.growNature(this.rand, DT, this.rules.food * (this.heat ? 0.5 : 1), this.year);
+    this.world.growNature(this.rand, DT, this.rules.food * (this.heat ? 0.5 : 1) * (this.saga?.start === 'scarce' && !this.saga.legacy ? SCARCE_FOOD : 1), this.year);
     this.buildGrid();
     if (this.year !== this.historyYear) {
       this.historyYear = this.year;
@@ -337,9 +357,11 @@ export class Sim {
       moodTick(this);
       societyTick(this);
       disasterSecond(this);
+      weatherSecond(this);
       disasterYear(this);
       hungerTick(this);
-      storyTick(this);
+      narratorTick(this);
+      sagaTick(this);
       dramaTick(this);
       leagueTick(this);
       plotTick(this);
@@ -362,6 +384,7 @@ export class Sim {
     moveShips(this, DT);
     moveTrains(this, DT);
     moveDisasters(this, DT);
+    moveWeather(this, DT);
     if (this.bolts.length && this.time - this.bolts[0].t > 1) this.bolts.shift();
     if (this.rains.length && this.time > this.rains[0].until) this.rains.shift();
     for (const h of this.humans) {
@@ -392,6 +415,8 @@ export class Sim {
     this.animals = this.animals.filter((a) => !a.dead);
     if (this.graves.length) this.graves = this.graves.filter((g) => g.until > this.time);
     if (this.puffs.length) this.puffs = this.puffs.filter((p) => this.time - p.born < p.life);
+    // Without a renderer taking them (a hidden tab), only the newest effects wait
+    if (this.fx.length > 200) this.fx.splice(0, this.fx.length - 200);
     if (this.slashes.length) this.slashes = this.slashes.filter((s) => this.time - s.born < 0.25);
     if (this.shots.length) this.shots = this.shots.filter((s) => this.time - s.born < SHOT_TIME);
     // Feet leave marks in the sand
@@ -424,7 +449,9 @@ export class Sim {
     if (!h.asleep) h.energy = Math.max(0, h.energy - BALANCE.sleep.drain * DT);
     if (h.hunger <= 0 && !hasPower(h, 'immortal') && !hasPower(h, 'invincible')) this.hurt(h, 3 * DT, 'hunger');
     else if (h.hunger > 30 && h.hp < h.maxHp) h.hp = Math.min(h.maxHp, h.hp + 1.5 * DT);
-    if (ageOf(h, this.time) > h.lifespan * this.rules.lifespan * lifeBonus(this, h.people)) this.kill(h, 'age');
+    const limit = h.lifespan * this.rules.lifespan * lifeBonus(this, h.people);
+    // The cast lives a little longer, so a story is not cut short (phase G)
+    if (age > limit && !(age < limit * 1.15 && this.castIds.has(h.id) && this.story.act !== 'aftermath')) this.kill(h, 'age');
   }
 
   get year() {
@@ -514,19 +541,23 @@ export class Sim {
 
   /* ---- life and death -------------------------------------------------------------- */
 
-  addHuman(
-    x: number,
-    y: number,
-    people: People,
-    female: boolean,
-    ageYears = 18 + this.rand() * 14,
-    opts: { parents?: Human[]; traits?: Trait[] } = {},
-  ): Human {
+  addHuman(x: number, y: number, people: People, female: boolean, ageYears = 18 + this.rand() * 14, opts: { parents?: Human[]; traits?: Trait[] } = {}): Human {
     const h = makeHuman(x, y, people, female, pickName(this.rand, female), this.time, ageYears, this.rand, opts.traits ?? pickTraits(this.rand));
     if (opts.parents?.length) h.stats = rollStats(this.rand, h.traits, opts.parents);
     // Family name from the father (else the mother), or a new family; royal blood is handed down
     const father = opts.parents?.find((p) => !p.female) ?? opts.parents?.[0];
     h.surname = father?.surname ?? familyName(this.rand, people);
+    // Looks run in the family (Update 4, phase C): hair from a parent, skin from one of them or in between
+    const ps = opts.parents ?? [];
+    if (ps.length) {
+      if (this.rand() < 0.85) h.hair = ps[Math.floor(this.rand() * ps.length)].hair;
+      const ks = ps.map((p) => SKINS.indexOf(p.skin)).filter((k) => k >= 0);
+      if (ks.length) {
+        const lo = Math.min(...ks);
+        const hi = Math.max(...ks);
+        h.skin = SKINS[lo + Math.floor(this.rand() * (hi - lo + 1))];
+      }
+    }
     const royal = [...new Set(opts.parents?.flatMap((p) => p.royal ?? []) ?? [])];
     if (royal.length) h.royal = royal;
     this.applyHealth(h);
@@ -562,7 +593,7 @@ export class Sim {
 
   /** God gift: a bolt from the sky, nobody survives it (not even the invincible). */
   smite(h: Human) {
-    for (let i = 0; i < 4; i++) this.puff(h.x, h.y - 0.4 - i * 0.6, 4, ['#ffffff', '#fff3a0', '#9fd3ff']);
+    for (let i = 0; i < 4; i++) this.puff(h.x, h.y - 0.4 - i * 0.6, 4, ['#ffffff', '#fbff86', '#8fd3ff']);
     this.kill(h, 'smite');
   }
 
@@ -571,10 +602,15 @@ export class Sim {
     if (cause === 'smite') return false;
     if (hasPower(h, 'invincible')) return true;
     if (hasPower(h, 'immortal') && (cause === 'age' || cause === 'hunger')) return true;
+    // The cast of the story often gets away until the climax is over (phase G)
+    if (this.castIds.has(h.id) && (this.story.act === 'rise' || this.story.act === 'conflict') && cause !== 'age' && cause !== 'hunger' && this.rand() < 0.4) {
+      this.puff(h.x, h.y - 0.6, 6, ['#f9c22b', '#ffffff']);
+      return true;
+    }
     if (cause === 'human' || cause === 'wolf') {
       const luck = hasPower(h, 'lucky') ? 0.5 : has(h, 'lucky') ? 0.15 : 0;
       if (luck && this.rand() < luck) {
-        this.puff(h.x, h.y - 0.6, 6, ['#3ddc84', '#ffffff']);
+        this.puff(h.x, h.y - 0.6, 6, ['#91db69', '#ffffff']);
         return true;
       }
     }
@@ -601,10 +637,14 @@ export class Sim {
   hit(attacker: Agent, target: Agent, damage: number, gentle = false, pierce = false): boolean {
     // Armour takes the edge off real blows (crossbow bolts go through it)
     if (!gentle && !pierce && target.kind === 'human' && target.armor) damage *= knows(this, target.people, 'chainmail') ? 0.55 : ARMOR;
+    // The hero of the story hits harder (phase G)
+    if (!gentle && this.castIds.has(attacker.id) && this.story.cast.some((c) => c.id === attacker.id && c.role === 'hero')) damage *= 1.3;
     target.hp = gentle ? Math.max(35, target.hp - damage) : target.hp - damage;
     target.attacker = attacker.id;
     target.attackedAt = this.time;
-    this.puff(target.x, target.y - 0.3, 4, ['#ffffff', '#ffe066', '#f1e2c4']);
+    this.puff(target.x, target.y - 0.3, 4, ['#ffffff', '#f9c22b', '#fdcbb0']);
+    // Real blows between people: sparks and the clang of swords (phase E)
+    if (!gentle && attacker.kind === 'human' && target.kind === 'human') this.fx.push({ kind: 'clash', x: (attacker.x + target.x) / 2, y: (attacker.y + target.y) / 2 - 0.3 });
     if (target.hp <= 0) {
       this.kill(target, attacker.kind);
       return target.dead;
@@ -636,9 +676,18 @@ export class Sim {
       const r = this.registry.get(a.id);
       if (r) r.alive = false;
       if (cause === 'human') countLoss(this, a);
+      // A main character becomes a ghost that floats up (phase E)
+      if (this.isMain(a)) this.fx.push({ kind: 'ghost', x: a.x, y: a.y, p: a.people });
       onDeath(a, this, cause);
     }
-    this.puff(a.x, a.y - 0.2, 6, ['#ffffff', '#e8e8e8', '#ffe066']);
+    this.puff(a.x, a.y - 0.2, 6, ['#ffffff', '#c7dcd0', '#f9c22b']);
+  }
+
+  /** A main character: a ruler, a custom figure, a prophet, a favourite, a great fighter or rescuer (as the renderer names them). */
+  isMain(h: Human) {
+    if (h.custom || h.prophet !== undefined || this.favorites.has(h.id) || this.castIds.has(h.id) || (h.kills ?? 0) >= 6 || (h.saves ?? 0) >= BALANCE.disasters.heroSaves) return true;
+    for (const k of this.kingdoms.values()) if (k.king === h.id) return true;
+    return false;
   }
 
   /** Causes of death for the statistics; the recent list keeps 50 years. */
@@ -735,18 +784,25 @@ export class Sim {
     const grass = all.filter(onMain).slice(0, 400);
     if (grass.length < 2) return;
 
-    // Two camps as far apart as the grass allows
-    const a = grass[0];
-    let b = grass[1];
-    for (const g of grass) if (Math.hypot(g.x - a.x, g.y - a.y) > Math.hypot(b.x - a.x, b.y - a.y)) b = g;
-    const order = [...PLAYABLE].sort(() => rand() - 0.5);
-    [a, b].forEach((camp, i) => {
-      const people = order[i];
-      for (let k = 0; k < 4; k++) {
-        const spot = this.freeNear(camp.x, camp.y, 3, rand);
-        if (spot) this.addHuman(spot.x, spot.y, people, k % 2 === 1, 18 + rand() * 12);
-      }
-    });
+    const saga = this.saga;
+    const far = all.filter((s) => !onMain(s));
+    if (saga) placeStart(this, saga, rand, grass, far);
+    else {
+      // Two camps as far apart as the grass allows
+      const a = grass[0];
+      let b = grass[1];
+      for (const g of grass) if (Math.hypot(g.x - a.x, g.y - a.y) > Math.hypot(b.x - a.x, b.y - a.y)) b = g;
+      const order = [...PLAYABLE].sort(() => rand() - 0.5);
+      [a, b].forEach((camp, i) => {
+        const people = order[i];
+        for (let k = 0; k < 4; k++) {
+          const spot = this.freeNear(camp.x, camp.y, 3, rand);
+          if (spot) this.addHuman(spot.x, spot.y, people, k % 2 === 1, 18 + rand() * 12);
+        }
+      });
+    }
+    // Fewer animals in a scarce paradise
+    const few = saga?.start === 'scarce' ? 0.5 : 1;
 
     const place = (kind: AnimalKind, list: { x: number; y: number }[], n: number) => {
       for (let k = 0; k < n && list.length; k++) {
@@ -754,18 +810,18 @@ export class Sim {
         this.addAnimal(kind, s.x, s.y, 1 + rand() * 3);
       }
     };
-    place('sheep', grass, 10);
-    place('chicken', grass, 8);
+    place('sheep', grass, Math.round(10 * few));
+    place('chicken', grass, Math.round(8 * few));
     const forest = spots(T.FOREST, 60);
     place('wolf', forest.length ? forest : grass, 3);
-    place('horse', grass, 6);
-    place('cow', grass, 6);
+    place('horse', grass, Math.round(6 * few));
+    place('cow', grass, Math.round(6 * few));
     // Far islands: wild horses on some, and sometimes a small people of their own, the islanders
-    const far = all.filter((s) => !onMain(s));
     if (far.length) {
       place('horse', far, 4);
       place('sheep', far, 4);
-      const homes = w.islands.filter((is) => !is.main && is.rx >= 14);
+      const taken = new Set(this.humans.map((h) => w.landAt(Math.floor(h.x), Math.floor(h.y))));
+      const homes = w.islands.filter((is) => !is.main && is.rx >= 14 && !taken.has(w.landAt(Math.round(is.x), Math.round(is.y))));
       if (homes.length && rand() < 0.65) {
         const is = homes[Math.floor(rand() * homes.length)];
         const land = w.landAt(Math.round(is.x), Math.round(is.y));
@@ -801,9 +857,7 @@ export class Sim {
     const owner = ownerPeople(this, x, y);
     if (owner) return owner;
     const w = this.world;
-    const place = this.villages
-      .filter((v) => !v.ruin && !v.merged && w.sameLand(v.x, v.y, x, y))
-      .sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
+    const place = this.villages.filter((v) => !v.ruin && !v.merged && w.sameLand(v.x, v.y, x, y)).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
     if (place) return place.people;
     const near = this.nearest(x, y, 60, (o) => o.kind === 'human') as Human | null;
     if (near) return near.people;
@@ -818,4 +872,3 @@ export class Sim {
     return true;
   }
 }
-

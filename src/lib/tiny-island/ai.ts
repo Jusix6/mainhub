@@ -9,24 +9,7 @@
  * Needs go from 0 (desperate) to 100 (fine), so `100 - need` is the urge.
  */
 import { onBrawlEnd, revengeTarget } from './drama';
-import {
-  approach,
-  dist,
-  FOOD_VALUE,
-  goTo,
-  has,
-  PERKS,
-  randomSpot,
-  stage,
-  stat,
-  tileOf,
-  walk,
-  type Animal,
-  type Human,
-  type Resource,
-  type Task,
-  type TaskKind,
-} from './agents';
+import { approach, dist, FOOD_VALUE, goTo, has, PERKS, randomSpot, stage, stat, tileOf, walk, type Animal, type Human, type Resource, type Task, type TaskKind } from './agents';
 import { buildStep, gatherTime, villageOf, type Village } from './villages';
 import { FARM_TIME, farmSpot, HARVEST, jobUrge, smithTask, toolFactor, wearTools } from './jobs';
 import { hasBuilding } from './town';
@@ -41,23 +24,7 @@ import { festiveAt, inspire } from './culture';
 import { armyOf, atWar, equip, isEnemy, isWarrior, trespass, WEAPON_POWER, type Army } from './war';
 import { UNIT, type Unit } from './armies';
 import { drillFactor, foodBonus, projectOf, wonderStep } from './wonders';
-import {
-  changeRel,
-  chatOutcome,
-  match,
-  court,
-  findLove,
-  relOf,
-  RIVAL,
-  single,
-  startBrawl,
-  think,
-  traitBonus,
-  tryAdopt,
-  tryBirth,
-  wantsBrawl,
-  type Choice,
-} from './social';
+import { changeRel, chatOutcome, match, court, findLove, relOf, RIVAL, single, startBrawl, think, traitBonus, tryAdopt, tryBirth, wantsBrawl, type Choice } from './social';
 import type { Sim } from './sim';
 import { T } from './world';
 
@@ -94,11 +61,9 @@ export const SCORES: Record<Choice, (h: Human, c: Ctx) => number> = {
   gather: (h, c) =>
     c.small || h.food >= (has(h, 'greedy') ? 5 : 3)
       ? 0
-      : (urge(h.hunger) * (h.food === 0 ? 1.1 : 0.7) + (h.food === 0 ? 8 : 0) + (h.food === 0 && h.hunger <= BALANCE.food.eatAt ? 15 : 0)) *
-        (c.grieving ? 0.75 : 1),
+      : (urge(h.hunger) * (h.food === 0 ? 1.1 : 0.7) + (h.food === 0 ? 8 : 0) + (h.food === 0 && h.hunger <= BALANCE.food.eatAt ? 15 : 0)) * (c.grieving ? 0.75 : 1),
   // No nights (Update 3): a nap when tired, before anything else when worn out; a nap once begun is finished
-  sleep: (h) =>
-    h.task?.kind === 'sleep' ? 100 : h.energy < BALANCE.sleep.exhausted ? 95 : h.energy < BALANCE.sleep.tired ? 70 + urge(h.energy) * 0.3 : 0,
+  sleep: (h) => (h.task?.kind === 'sleep' ? 100 : h.energy < BALANCE.sleep.exhausted ? 95 : h.energy < BALANCE.sleep.tired ? 70 + urge(h.energy) * 0.3 : 0),
   // Lonely and someone is around (less so while grieving)
   chat: (h, c) => (c.partner ? urge(h.social) * 0.75 * (c.grieving ? 0.5 : 1) + (c.flirt ? 40 : 0) : 0),
   // Nothing urgent; singles with nobody to fall for nearby like to roam
@@ -114,11 +79,7 @@ export const SCORES: Record<Choice, (h: Human, c: Ctx) => number> = {
   // A house is being built: builders first, others lend a hand
   // A world wonder (phase H) comes first for builders by day
   build: (h, c) =>
-    c.adult && h.job === 'builder' && !c.village?.site && projectOf(c.sim, c.village)
-      ? 70 * (c.old ? 0.6 : 1)
-      : c.village?.site && c.adult
-        ? (h.job === 'builder' ? 55 : 28) * (c.old ? 0.6 : 1)
-        : 0,
+    c.adult && h.job === 'builder' && !c.village?.site && projectOf(c.sim, c.village) ? 70 * (c.old ? 0.6 : 1) : c.village?.site && c.adult ? (h.job === 'builder' ? 55 : 28) * (c.old ? 0.6 : 1) : 0,
   // Artists play music and paint on the square (by day)
   art: (h, c) => (c.village ? (h.job === 'artist' ? 38 : has(h, 'artistic') && c.adult ? 18 : 0) : 0),
   // Soldiers keep watch around the village
@@ -186,14 +147,7 @@ function setTask(h: Human, task: Task | null) {
   h.path = null;
   h.moving = false;
   h.asleep = false;
-  h.doing =
-    task?.kind === 'gather'
-      ? `gather ${task.source}`
-      : task?.kind === 'work'
-        ? task.farm
-          ? `farm ${task.farm}`
-          : `work ${task.res}`
-        : (task?.kind ?? '');
+  h.doing = task?.kind === 'gather' ? `gather ${task.source}` : task?.kind === 'work' ? (task.farm ? `farm ${task.farm}` : `work ${task.res}`) : (task?.kind ?? '');
 }
 
 function newTask(kind: TaskKind, sim: Sim, x: number, y: number, extra: Partial<Task> = {}): Task {
@@ -487,9 +441,10 @@ function startGather(h: Human, sim: Sim): boolean {
   }
   const adult = stage(h, sim.time) !== 'child';
   // Penned animals belong to a place; cows are game too; a faith of nature does not hunt (Update 3)
-  const prey = adult && !believes(sim, h, 'nature')
-    ? sim.nearest(h.x, h.y, R, (o) => (o.kind === 'sheep' || o.kind === 'chicken' || o.kind === 'cow') && (o as Animal).pen === undefined && sim.huntable(o.kind))
-    : null;
+  const prey =
+    adult && !believes(sim, h, 'nature')
+      ? sim.nearest(h.x, h.y, R, (o) => (o.kind === 'sheep' || o.kind === 'chicken' || o.kind === 'cow') && (o as Animal).pen === undefined && sim.huntable(o.kind))
+      : null;
 
   const options: { d: number; go: () => boolean }[] = [];
   if (berry) {
@@ -655,7 +610,12 @@ function startWork(h: Human, sim: Sim, v: Village): boolean {
         if (v.wood >= 1) v.wood--;
       } else if (make === 'club') v.wood -= 2;
       else v.ore--;
-      const craft = (hasBuilding(v, 'smithy') ? 2.5 : 4) * (knows(sim, v.people, 'bronze') ? 0.75 : 1) * (make === 'armor' ? 1.5 : 1) * (1.1 - stat(h, 'intelligence') * 0.02) * (hasBuilding(v, 'factory') ? 0.5 : 1);
+      const craft =
+        (hasBuilding(v, 'smithy') ? 2.5 : 4) *
+        (knows(sim, v.people, 'bronze') ? 0.75 : 1) *
+        (make === 'armor' ? 1.5 : 1) *
+        (1.1 - stat(h, 'intelligence') * 0.02) *
+        (hasBuilding(v, 'factory') ? 0.5 : 1);
       setTask(h, newTask('craft', sim, v.x, v.y, { work: craft, until: sim.time + 30, make }));
       return goTo(h, sim.world, v.x, v.y) || adjacentGo(h, sim, v.x, v.y);
     }
@@ -896,7 +856,7 @@ export function actHuman(h: Human, sim: Sim, dt: number) {
           h.hitAt = sim.time + unit.reload * (0.9 + sim.rand() * 0.2);
           sim.shots.push({ x0: h.x, y0: h.y - 0.5, x1: enemy.x, y1: enemy.y - 0.3, born: sim.time, kind: SHOT_OF[h.unit] ?? 'arrow' });
           // Guns: a puff of smoke at the muzzle
-          if (h.unit === 'musketeer' || h.unit === 'cannon') sim.puff(h.x + h.facing * 0.5, h.y - 0.5, h.unit === 'cannon' ? 5 : 2, ['#d8d4c8', '#ffffff', '#b4b9c2']);
+          if (h.unit === 'musketeer' || h.unit === 'cannon') sim.puff(h.x + h.facing * 0.5, h.y - 0.5, h.unit === 'cannon' ? 5 : 2, ['#c7dcd0', '#ffffff', '#c7dcd0']);
           if (sim.hit(h, enemy, 10 * PERKS[h.people].fight * unit.power * might(h), false, unit.pierce)) end(h);
         }
         return;
@@ -929,7 +889,7 @@ export function actHuman(h: Human, sim: Sim, dt: number) {
           return;
         }
         catchAnimal(sim, v, a);
-        sim.puff(a.x, a.y - 0.3, 3, ['#ffffff', '#ffe066']);
+        sim.puff(a.x, a.y - 0.3, 3, ['#ffffff', '#f9c22b']);
         return end(h);
       }
       if (!task.arrived) {
@@ -1010,7 +970,7 @@ export function actHuman(h: Human, sim: Sim, dt: number) {
         return;
       }
       h.moving = false;
-      if (sim.rand() < 0.08) sim.puff(h.x + h.facing * 0.4, h.y - 0.3, 1, ['#ffb347', '#ffe066']);
+      if (sim.rand() < 0.08) sim.puff(h.x + h.facing * 0.4, h.y - 0.3, 1, ['#fbb954', '#f9c22b']);
       task.work -= dt;
       if (task.work <= 0) {
         if (!task.make || task.make === 'tool') v.tools++;
@@ -1051,7 +1011,7 @@ export function actHuman(h: Human, sim: Sim, dt: number) {
         return;
       }
       h.moving = false;
-      if (sim.rand() < dt * 2) sim.puff(task.tx + 0.5, task.ty + 0.2, 1, ['#d5ecff']);
+      if (sim.rand() < dt * 2) sim.puff(task.tx + 0.5, task.ty + 0.2, 1, ['#c7dcd0']);
       if (douse(sim, h, task.target!, dt)) end(h);
       return;
     }
@@ -1155,7 +1115,7 @@ export function actHuman(h: Human, sim: Sim, dt: number) {
       }
       h.moving = false;
       // Hammering shows as little puffs now and then
-      if (sim.rand() < 0.05) sim.puff(v.site.x + 0.5, v.site.y + 0.2, 1, ['#d9b98b']);
+      if (sim.rand() < 0.05) sim.puff(v.site.x + 0.5, v.site.y + 0.2, 1, ['#b2ba90']);
       if (buildStep(v, sim, dt * (has(h, 'hardworking') ? 1.3 : 1) * (0.9 + stat(h, 'intelligence') * 0.02))) end(h);
       return;
     }
@@ -1249,4 +1209,3 @@ function actWork(h: Human, sim: Sim, task: Task, dt: number, speed: number) {
     end(h);
   }
 }
-

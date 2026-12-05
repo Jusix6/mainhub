@@ -191,6 +191,9 @@ export const BALANCE = {
   roads: {
     /** Houses and workshops stay within this many tiles of the square; the wall goes just outside. */
     living: { village: 6, town: 8, city: 11 },
+    /** Update 4, phase D: town houses only this far out (share of the living radius), stone houses this far (not in the mountains): rich middle, poor edge. */
+    richQuarter: 0.55,
+    stoneQuarter: 0.8,
     /** Walking on a path, gravel or paving is this much faster (and a bridge as fast as land). */
     speed: [1, 1.1, 1.25, 1.4],
     /** Highways reach the nearest place of the same people up to this far (tiles); chance per second to lay the next tile. */

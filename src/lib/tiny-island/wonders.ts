@@ -142,9 +142,7 @@ function plan(sim: Sim) {
     const age = ageIndex(sim, v.people);
     const options = WONDERS.filter(
       (k) =>
-        WONDER_AGE[k] <= age &&
-        !sim.wonders.some((w) => w.kind === k && (isDone(w) || (w.people === v.people && !w.ruin))) &&
-        (k !== 'lighthouse' || v.buildings.some((b) => b.kind === 'harbor')),
+        WONDER_AGE[k] <= age && !sim.wonders.some((w) => w.kind === k && (isDone(w) || (w.people === v.people && !w.ruin))) && (k !== 'lighthouse' || v.buildings.some((b) => b.kind === 'harbor')),
     );
     if (!options.length) continue;
     // The newest wonders are the most tempting
@@ -213,7 +211,7 @@ export function wonderWork(sim: Sim) {
 export function wonderStep(sim: Sim, w: Wonder, dt: number): boolean {
   if (w.finished !== undefined || w.ruin) return true;
   w.work += dt * (w.short ? 0.5 : 1);
-  if (sim.rand() < 0.04) sim.puff(w.x + 1 + sim.rand() * 2, w.y + 2 + sim.rand() * 2, 1, ['#d9b98b', '#b4b9c2']);
+  if (sim.rand() < 0.04) sim.puff(w.x + 1 + sim.rand() * 2, w.y + 2 + sim.rand() * 2, 1, ['#b2ba90', '#c7dcd0']);
   if (w.work < w.needed) return false;
   finish(sim, w);
   return true;
@@ -239,7 +237,11 @@ function finish(sim: Sim, w: Wonder) {
   if (w.kind === 'colossus') {
     const legend = sim.legends.find((l) => l.people === w.people) ?? sim.legends[0];
     const hero = legend ? sim.registry.get(legend.id) : undefined;
-    const who = hero ? { name: hero.name, people: hero.people, female: hero.female } : (king ?? leader) ? { name: (king ?? leader)!.name, people: w.people, female: (king ?? leader)!.female } : undefined;
+    const who = hero
+      ? { name: hero.name, people: hero.people, female: hero.female }
+      : (king ?? leader)
+        ? { name: (king ?? leader)!.name, people: w.people, female: (king ?? leader)!.female }
+        : undefined;
     if (who) {
       w.hero = who;
       w.ruler = who.name;
@@ -248,8 +250,17 @@ function finish(sim: Sim, w: Wonder) {
   }
   const x = w.x + 2;
   const y = w.y + 2;
-  sim.puff(x, y - 1, 30, ['#ffe066', '#ffffff', '#ff5da2', '#4d8dff', '#3ddc84']);
-  sim.chronicle.add({ year: sim.year, kind: 'wonderBuilt', a: king ? refOf(king) : leader ? refOf(leader) : { id: 0, name: v?.name ?? '', people: w.people }, u: wonderTag(w), v: v?.name, p: w.people, x, y });
+  sim.puff(x, y - 1, 30, ['#f9c22b', '#ffffff', '#f04f78', '#4d9be6', '#91db69']);
+  sim.chronicle.add({
+    year: sim.year,
+    kind: 'wonderBuilt',
+    a: king ? refOf(king) : leader ? refOf(leader) : { id: 0, name: v?.name ?? '', people: w.people },
+    u: wonderTag(w),
+    v: v?.name,
+    p: w.people,
+    x,
+    y,
+  });
   celebrate(sim, v, 'wonder');
   // The lighthouse lifts the fog far around it
   if (w.kind === 'lighthouse') sim.world.reveal(x, y, 45);
@@ -290,7 +301,10 @@ export const drillFactor = (sim: Sim, p: People) => (owns(sim, p, 'colosseum') ?
 /** Great Wall: can these attackers take a place of this people? Only with catapults or cannons among them. */
 export function wallHolds(sim: Sim, v: Village, attackers: Human[]) {
   if (!owns(sim, v.people, 'wall')) return false;
-  return !attackers.some((h) => h.unit === 'catapult' || h.unit === 'cannon') && !sim.humans.some((h) => (h.unit === 'catapult' || h.unit === 'cannon') && h.people !== v.people && Math.hypot(h.x - v.x, h.y - v.y) < 14);
+  return (
+    !attackers.some((h) => h.unit === 'catapult' || h.unit === 'cannon') &&
+    !sim.humans.some((h) => (h.unit === 'catapult' || h.unit === 'cannon') && h.people !== v.people && Math.hypot(h.x - v.x, h.y - v.y) < 14)
+  );
 }
 
 /** Workers wanted on a wonder (jobs.ts): a sixth of the grown-ups. */

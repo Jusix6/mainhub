@@ -210,13 +210,12 @@ export function invent(sim: Sim, p: People, inv: Invention, gifted = false) {
     celebrate(sim, capital, 'newAge');
   }
   const people = sim.humans.filter((h) => h.people === p && h.village !== undefined && stage(h, sim.time) !== 'child');
-  const inventor =
-    people.filter((h) => has(h, 'wise')).sort((a, b) => a.born - b.born)[0] ?? people.sort((a, b) => a.born - b.born)[0] ?? (undefined as Human | undefined);
+  const inventor = people.filter((h) => has(h, 'wise')).sort((a, b) => a.born - b.born)[0] ?? people.sort((a, b) => a.born - b.born)[0] ?? (undefined as Human | undefined);
   t.by ??= {};
   t.by[inv] = gifted || !inventor ? { y: sim.year, ...(gifted ? { g: 1 as const } : {}) } : { y: sim.year, h: inventor.id, n: inventor.name, v: inventor.village };
   if (inventor) {
     story(inventor, sim, 'invented', inv);
-    sim.puff(inventor.x, inventor.y - 0.6, 10, ['#ffe066', '#ffffff', '#4d8dff']);
+    sim.puff(inventor.x, inventor.y - 0.6, 10, ['#f9c22b', '#ffffff', '#4d9be6']);
   }
   sim.chronicle.add({
     year: sim.year,

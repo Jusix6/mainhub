@@ -16,6 +16,7 @@ import { BALANCE } from './balance';
 import { islandName } from './names';
 import { createNoise2D, fbm } from './noise';
 import { randFor, type Rand } from './rng';
+import type { IslandShape } from './saga';
 
 /** The classic island (and every save from before phase G). */
 export const W = 160;
@@ -75,6 +76,152 @@ export interface Island {
   main: boolean;
   /** Year it was discovered (0 = still under the fog). */
   found: number;
+  /** Update 4, phase F: the whole shape for the camera, when the middle (x, y) had to move onto land (a ring's lagoon). */
+  frame?: { x: number; y: number; rx: number; ry: number };
+}
+
+/** A blot of land for the generator (Update 4, phase F): an ellipse, maybe bent, a ring, or with a volcano in the middle. */
+interface Blot {
+  x: number;
+  y: number;
+  rx: number;
+  ry: number;
+  /** Land as a ring around a lagoon (distance of the ring). */
+  ring?: number;
+  /** A long island bends up and down this many tiles. */
+  bend?: number;
+  /** A volcano cone in the middle. */
+  cone?: boolean;
+}
+
+/** How much a blot lifts the land at (x, y): 0.38 in its heart, negative outside. */
+function lift(b: Blot, x: number, y: number) {
+  const nx = (x - b.x) / b.rx;
+  const yc = b.bend ? b.y + Math.sin(nx * Math.PI * 1.2) * b.bend : b.y;
+  const ny = (y - yc) / b.ry;
+  const r = Math.sqrt(nx * nx + ny * ny);
+  const d = r * 0.72;
+  if (b.ring) {
+    const k = (d - b.ring) / 0.24;
+    return 0.38 - 0.95 * k * k;
+  }
+  return 0.38 - d * d * 0.95 + (b.cone ? Math.max(0, 1 - r / 0.32) * 0.55 : 0);
+}
+
+/** Inside the ring of a ring island (its lagoon). */
+function lagoon(blots: Blot[], x: number, y: number) {
+  for (const b of blots) {
+    if (!b.ring) continue;
+    const nx = (x - b.x) / b.rx;
+    const ny = (y - b.y) / b.ry;
+    if (Math.sqrt(nx * nx + ny * ny) * 0.72 < b.ring - 0.14) return true;
+  }
+  return false;
+}
+
+interface Plan {
+  blots: Blot[];
+  /** The islands (first the main one); `found` ones start without fog. */
+  islands: { x: number; y: number; rx: number; ry: number; found: boolean }[];
+  /** Between twin lands. */
+  strait?: { x: number; y: number; h: number };
+}
+
+/**
+ * Where the land goes for each island shape (Update 4, phase F). `apart`: the
+ * start "Islands Apart" needs a second island big enough for a people.
+ */
+function layout(shape: IslandShape, rand: Rand, w: number, h: number, apart: boolean): Plan {
+  const isles: Plan['islands'] = [];
+  const blots: Blot[] = [];
+  const add = (b: Blot, found: boolean, island = true) => {
+    blots.push(b);
+    if (island) isles.push({ x: b.x, y: b.y, rx: b.rx, ry: b.ry, found });
+  };
+  /** Small islands around a middle, spread over the compass, with deep water between (the old way). */
+  const around = (mx: number, my: number, mrx: number, mry: number, count: number, gap: number, big: boolean) => {
+    const small: { x: number; y: number; rx: number; ry: number }[] = [];
+    const turn = rand() * Math.PI * 2;
+    for (let k = 0; k < count * 8 && small.length < count; k++) {
+      const ang = turn + (small.length / count) * Math.PI * 2 + (rand() - 0.5) * 0.7;
+      const rx = big && !small.length ? 20 + rand() * 4 : 11 + rand() * 12;
+      const ry = rx * (0.6 + rand() * 0.25);
+      const x = mx + Math.cos(ang) * (mrx + rx + gap + rand() * 10);
+      const y = my + Math.sin(ang) * (mry + ry + gap * 0.78 + rand() * 8);
+      if (x - rx * 1.2 < 4 || y - ry * 1.2 < 4 || x + rx * 1.2 > w - 4 || y + ry * 1.2 > h - 4) continue;
+      if (small.some((o) => Math.hypot((o.x - x) / (o.rx + rx + 14), (o.y - y) / (o.ry + ry + 10)) < 1)) continue;
+      if (blots.some((o) => !o.bend && Math.hypot((o.x - x) / (o.rx * 0.95 + rx + 6), (o.y - y) / (o.ry * 0.95 + ry + 5)) < 1)) continue;
+      small.push({ x, y, rx, ry });
+    }
+    for (const is of small) add(is, false);
+  };
+  switch (shape) {
+    case 'great': {
+      // The main island has the shape of the old one, a little moved and stretched per seed
+      const mrx = 80 / (1.05 + rand() * 0.2);
+      const mry = 50 / (1.05 + rand() * 0.2);
+      const main = { x: w / 2 + (rand() - 0.5) * 12, y: h / 2 + (rand() - 0.5) * 8, rx: mrx * 0.72, ry: mry * 0.72 };
+      add(main, true);
+      around(main.x, main.y, main.rx, main.ry, 3 + Math.floor(rand() * 4), 18, apart);
+      break;
+    }
+    case 'archipelago': {
+      // A middle island and many around it, close enough that some are joined by shallows
+      add({ x: w / 2 + (rand() - 0.5) * 16, y: h / 2 + (rand() - 0.5) * 10, rx: 30 + rand() * 6, ry: 21 + rand() * 4 }, true);
+      const m = blots[0];
+      around(m.x, m.y, m.rx, m.ry, 5, 5, true);
+      // The near ones are known from the start (they are what makes it an archipelago), the far ones wait in the fog
+      for (const is of isles.slice(1)) is.found = true;
+      around(m.x, m.y, m.rx + 40, m.ry + 26, 4, 4, false);
+      break;
+    }
+    case 'twin': {
+      // Two lands side by side, a narrow strait between them
+      const cx = w / 2 + (rand() - 0.5) * 10;
+      const cy = h / 2 + (rand() - 0.5) * 8;
+      const rx = 42 + rand() * 6;
+      const ry = 34 + rand() * 6;
+      const dy = (rand() - 0.5) * 16;
+      add({ x: cx - rx * 0.93 - 4, y: cy - dy, rx, ry }, true);
+      add({ x: cx + rx * 0.93 + 4, y: cy + dy, rx: rx * (0.9 + rand() * 0.15), ry: ry * (0.9 + rand() * 0.15) }, true);
+      const strait = { x: cx, y: cy, h: ry * 1.1 + Math.abs(dy) };
+      around(cx, cy, rx * 2, ry, 2 + Math.floor(rand() * 2), 14, false);
+      return { blots, islands: isles, strait };
+    }
+    case 'ring': {
+      // A ring of land around a lagoon
+      add({ x: w / 2 + (rand() - 0.5) * 10, y: h / 2 + (rand() - 0.5) * 8, rx: 66 + rand() * 8, ry: 46 + rand() * 6, ring: 0.5 }, true);
+      const m = blots[0];
+      around(m.x, m.y, m.rx * 0.9, m.ry * 0.9, 2 + Math.floor(rand() * 3), 14, apart);
+      break;
+    }
+    case 'volcano': {
+      // A round island with a volcano cone in its heart
+      add({ x: w / 2 + (rand() - 0.5) * 12, y: h / 2 + (rand() - 0.5) * 8, rx: 56 + rand() * 8, ry: 44 + rand() * 6, cone: true }, true);
+      const m = blots[0];
+      around(m.x, m.y, m.rx, m.ry, 3 + Math.floor(rand() * 3), 16, apart);
+      break;
+    }
+    case 'long': {
+      // Long and narrow, bending like a sleeping snake
+      add({ x: w / 2 + (rand() - 0.5) * 10, y: h / 2 + (rand() - 0.5) * 20, rx: 125 + rand() * 10, ry: 18 + rand() * 4, bend: 6 + rand() * 6 }, true);
+      const m = blots[0];
+      for (let k = 0, made = 0; k < 40 && made < 2 + (apart ? 1 : Math.floor(rand() * 2)); k++) {
+        const big = apart && made === 0;
+        const rx = big ? 22 + rand() * 4 : 11 + rand() * 9;
+        const ry = rx * (0.6 + rand() * 0.25);
+        const x = m.x + (rand() - 0.5) * m.rx * 1.6;
+        const side = rand() < 0.5 ? -1 : 1;
+        const y = m.y + side * (m.ry + ry + 16 + rand() * 12);
+        if (y - ry * 1.2 < 4 || y + ry * 1.2 > h - 4 || x - rx < 4 || x + rx > w - 4) continue;
+        if (blots.slice(1).some((o) => Math.hypot((o.x - x) / (o.rx + rx + 12), (o.y - y) / (o.ry + ry + 8)) < 1)) continue;
+        add({ x, y, rx, ry }, false);
+        made++;
+      }
+      break;
+    }
+  }
+  return { blots, islands: isles };
 }
 
 let nextUid = 1;
@@ -118,6 +265,8 @@ export class World {
   /** Phase G: 1 = still under the fog; `fogVersion` goes up when some of it lifts. */
   fog = new Uint8Array(W * H);
   fogVersion = 0;
+  /** Update 4: goes up when a coast or a mountain range changes (the look of depth and height follows). */
+  shape = 0;
   /** Gold and spices (DEPOSIT). */
   deposit = new Uint8Array(W * H);
   /** The islands of a generated world (old islands: none). */
@@ -173,8 +322,11 @@ export class World {
     const w = this.w;
     const i = y * w + x;
     if (this.tiles[i] === t) return;
+    const was = this.tiles[i] as Terrain;
     this.tiles[i] = t;
     this.version++;
+    // Update 4: coasts and mountain ranges changed (depth, height and relief are worked out again)
+    if (this.isLand(was) !== this.isLand(t) || (was === T.MOUNTAIN) !== (t === T.MOUNTAIN) || (was === T.SHALLOW) !== (t === T.SHALLOW)) this.shape++;
     if (t !== T.GRASS) this.bush[i] = -1;
     // Roads only on land (and as bridges on shallow water)
     if (t === T.DEEP || t === T.MOUNTAIN || t === T.FIELD) {
@@ -185,9 +337,8 @@ export class World {
     this.treeEnd[i] = 0;
     this.fish[i] = this.isLand(t) ? 0 : 2;
     if (!this.isLand(t)) this.deposit[i] = 0;
-    // Neighbours too: shore foam, snow caps and forest edges depend on them
-    for (let dy = -1; dy <= 1; dy++)
-      for (let dx = -1; dx <= 1; dx++) if (this.inside(x + dx, y + dy)) this.dirty.add((y + dy) * w + x + dx);
+    // Neighbours too: round edges, shore foam and the rims of land reach two tiles (Update 4)
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (this.inside(x + dx, y + dy)) this.dirty.add((y + dy) * w + x + dx);
   }
 
   isLand(t: Terrain) {
@@ -227,11 +378,7 @@ export class World {
   private touchAround(i: number) {
     const x = i % this.w;
     const y = (i / this.w) | 0;
-    for (const [dx, dy] of [
-      [0, 0],
-      ...N4,
-    ])
-      if (this.inside(x + dx, y + dy)) this.dirty.add((y + dy) * this.w + x + dx);
+    for (const [dx, dy] of [[0, 0], ...N4]) if (this.inside(x + dx, y + dy)) this.dirty.add((y + dy) * this.w + x + dx);
   }
 
   /** Only this tile needs a redraw (berries changed). */
@@ -337,44 +484,28 @@ export class World {
    * in the middle and 3–6 small ones around it, all but the main one under
    * fog. Simplex noise, falling off towards the edge of each island.
    */
-  generate(seed: string) {
+  generate(seed: string, shape: IslandShape = 'great', opts: { apart?: boolean; scarce?: boolean } = {}) {
     this.resize(BIG_W, BIG_H);
     this.seed = seed;
     const { w, h } = this;
     const rand = randFor(seed, 'island');
     const elev = createNoise2D(rand);
     const moist = createNoise2D(rand);
-    // Shapes: land reaches to about 0.72 of the shape radius (more where the noise is high).
-    // The main island has the shape of the old one, a little moved and stretched per seed.
-    const mrx = 80 / (1.05 + rand() * 0.2);
-    const mry = 50 / (1.05 + rand() * 0.2);
-    const main = { x: w / 2 + (rand() - 0.5) * 12, y: h / 2 + (rand() - 0.5) * 8, rx: mrx * 0.72, ry: mry * 0.72 };
-    // The small islands around it, spread over the compass, with deep water between
-    const small: { x: number; y: number; rx: number; ry: number }[] = [];
-    const count = 3 + Math.floor(rand() * 4);
-    const turn = rand() * Math.PI * 2;
-    for (let k = 0; k < count * 8 && small.length < count; k++) {
-      const ang = turn + (small.length / count) * Math.PI * 2 + (rand() - 0.5) * 0.7;
-      const rx = 11 + rand() * 12;
-      const ry = rx * (0.6 + rand() * 0.25);
-      const x = main.x + Math.cos(ang) * (main.rx + rx + 18 + rand() * 10);
-      const y = main.y + Math.sin(ang) * (main.ry + ry + 14 + rand() * 8);
-      if (x - rx * 1.2 < 4 || y - ry * 1.2 < 4 || x + rx * 1.2 > w - 4 || y + ry * 1.2 > h - 4) continue;
-      if (small.some((o) => Math.hypot((o.x - x) / (o.rx + rx + 14), (o.y - y) / (o.ry + ry + 10)) < 1)) continue;
-      small.push({ x, y, rx, ry });
-    }
-    const all = [main, ...small];
+    // Update 4, phase F: one of six shapes (the great island is the old one)
+    const plan = layout(shape, rand, w, h, !!opts.apart);
+    const blots = plan.blots;
+    const main = plan.islands[0];
+    const all = plan.islands;
+    const strait = plan.strait;
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
-        // The island whose shape counts most here
+        // The blot whose shape counts most here
         let best = -Infinity;
-        for (const is of all) {
-          const nx = ((x - is.x) / is.rx) * 0.72;
-          const ny = ((y - is.y) / is.ry) * 0.72;
-          const d = Math.sqrt(nx * nx + ny * ny);
-          best = Math.max(best, 0.38 - d * d * 0.95);
-        }
-        const e = (fbm(elev, x / 34, y / 34, 5) + 1) / 2 + best;
+        for (const b of blots) best = Math.max(best, lift(b, x, y));
+        let e = (fbm(elev, x / 34, y / 34, 5) + 1) / 2 + best;
+        // Between twin lands: a shallow strait to wade through, or deep water when they start apart
+        if (strait && e >= 0.3 && Math.abs(x - strait.x - Math.sin(y * 0.21) * 2) < 2.5 + Math.sin(y * 0.13 + 1) && Math.abs(y - strait.y) < strait.h)
+          e = opts.apart ? Math.min(e, 0.27) : Math.min(0.39, Math.max(e, 0.33));
         const m = (fbm(moist, x / 16 + 100, y / 16, 3) + 1) / 2;
         let t: Terrain;
         if (e < 0.3) t = T.DEEP;
@@ -385,9 +516,11 @@ export class World {
         else t = T.GRASS;
         // Always open sea at the border
         if (x < 2 || y < 2 || x >= w - 2 || y >= h - 2) t = T.DEEP;
+        // A ring island's lagoon is light, shallow water
+        if (t === T.DEEP && lagoon(blots, x, y)) t = T.SHALLOW;
         const i = y * w + x;
         this.tiles[i] = t;
-        this.bush[i] = t === T.GRASS && rand() < BALANCE.bushes.start ? MAX_BERRIES : -1;
+        this.bush[i] = t === T.GRASS && rand() < BALANCE.bushes.start * (opts.scarce ? 0.3 : 1) ? MAX_BERRIES : -1;
         this.bushEnd[i] = 0;
         this.fish[i] = this.isLand(t) ? 0 : MAX_FISH;
         this.crop[i] = 0;
@@ -401,12 +534,23 @@ export class World {
     this.islands = all.map((is, k) => {
       const name = islandName(rand, taken);
       taken.push(name);
-      return { x: is.x, y: is.y, rx: is.rx, ry: is.ry, name, main: k === 0, found: k === 0 ? 1 : 0 };
+      return { x: is.x, y: is.y, rx: is.rx, ry: is.ry, name, main: k === 0, found: is.found ? 1 : 0 };
     });
+    // The middle of each island must be land (islands are told apart by it): a ring's lagoon moves it onto the ring
+    for (const is of this.islands) {
+      if (this.isLand(this.get(Math.round(is.x), Math.round(is.y)))) continue;
+      const near = this.nearestLand(Math.round(is.x), Math.round(is.y), Math.ceil(Math.max(is.rx, is.ry)));
+      if (!near) continue;
+      is.frame = { x: is.x, y: is.y, rx: is.rx, ry: is.ry };
+      is.x = near.x;
+      is.y = near.y;
+    }
+    // Fog over everything but the known islands and their shores
+    const known = this.islands.filter((is) => is.found).map((is) => is.frame ?? is);
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
-        const d = Math.hypot((x - main.x) / (main.rx * 1.18), (y - main.y) / (main.ry * 1.22));
-        this.fog[y * w + x] = d < 1 ? 0 : 1;
+        const open = known.some((is) => Math.hypot((x - is.x) / (is.rx * 1.18), (y - is.y) / (is.ry * 1.22)) < 1);
+        this.fog[y * w + x] = open ? 0 : 1;
       }
     }
     // Gold on some small islands, spices on others: a few tiles each
@@ -430,11 +574,32 @@ export class World {
     this.road.fill(0);
     this.rail.fill(0);
     this.fertile.fill(0);
+    // Scarce paradise: a few patches of rich soil worth fighting over
+    if (opts.scarce) {
+      for (let k = 0, made = 0; k < 400 && made < 4; k++) {
+        const x = Math.round(main.x + (rand() - 0.5) * main.rx * 1.4);
+        const y = Math.round(main.y + (rand() - 0.5) * main.ry * 1.4);
+        if (this.get(x, y) !== T.GRASS) continue;
+        for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (dx * dx + dy * dy <= 10 && this.isLand(this.get(x + dx, y + dy))) this.fertile[(y + dy) * w + x + dx] = 1;
+        made++;
+      }
+    }
     this.melted = false;
     this.version++;
     this.fogVersion++;
     this.all = true;
     this.dirty.clear();
+  }
+
+  /** The nearest land tile within r of (x, y). */
+  nearestLand(x: number, y: number, r: number): { x: number; y: number } | null {
+    for (let d = 1; d <= r; d++)
+      for (let dy = -d; dy <= d; dy++)
+        for (let dx = -d; dx <= d; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== d) continue;
+          if (this.isLand(this.get(x + dx, y + dy))) return { x: x + dx, y: y + dy };
+        }
+    return null;
   }
 
   /** A bare little beach in the open sea, for building your own island (the old size, no fog). */
@@ -473,15 +638,13 @@ export class World {
   /** Paints a round brush of `radius` tiles (0 = a single tile). */
   paint(cx: number, cy: number, radius: number, t: Terrain) {
     const r2 = radius * radius + radius;
-    for (let dy = -radius; dy <= radius; dy++)
-      for (let dx = -radius; dx <= radius; dx++) if (dx * dx + dy * dy <= r2) this.set(cx + dx, cy + dy, t);
+    for (let dy = -radius; dy <= radius; dy++) for (let dx = -radius; dx <= radius; dx++) if (dx * dx + dy * dy <= r2) this.set(cx + dx, cy + dy, t);
   }
 
   /** How many of the 8 neighbours are forest. */
   forestAround(x: number, y: number) {
     let n = 0;
-    for (let dy = -1; dy <= 1; dy++)
-      for (let dx = -1; dx <= 1; dx++) if ((dx || dy) && this.get(x + dx, y + dy) === T.FOREST) n++;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if ((dx || dy) && this.get(x + dx, y + dy) === T.FOREST) n++;
     return n;
   }
 

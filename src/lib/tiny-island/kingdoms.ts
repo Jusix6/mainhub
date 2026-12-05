@@ -194,7 +194,7 @@ function found(sim: Sim, p: People, ruler: Human, capital: Village, kind: 'kingd
 function crownFx(sim: Sim, h: Human, v: Village) {
   if (!h.royal?.includes(v.people)) h.royal = [...(h.royal ?? []), v.people];
   story(h, sim, 'crowned', v.name);
-  sim.puff(h.x, h.y - 0.8, 14, ['#ffc83d', '#ffffff', '#ff5da2', '#4d8dff']);
+  sim.puff(h.x, h.y - 0.8, 14, ['#f9c22b', '#ffffff', '#f04f78', '#4d9be6']);
   celebrate(sim, v, 'coronation');
 }
 

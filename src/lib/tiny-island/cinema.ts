@@ -272,9 +272,7 @@ export class Cinema {
     const age = (now - this.since) / 1000;
     // Seen the same kind of thing a moment ago: worth less
     const score = (c: Scene) => c.tension - (now - (this.recent.get(c.kind) ?? -Infinity) < 45000 ? 20 : 0);
-    const best = this.candidates
-      .filter((c) => c.key !== s?.key && c.key !== this.lastKey && score(c) >= WORTH)
-      .sort((a, b) => score(b) - score(a))[0];
+    const best = this.candidates.filter((c) => c.key !== s?.key && c.key !== this.lastKey && score(c) >= WORTH).sort((a, b) => score(b) - score(a))[0];
     const lapse = !s || s.kind === 'calm';
     const over = !s || age > this.length(s) || (!!s.alive && !s.alive() && age > 1.5);
     // A time-lapse gives way at once to something big, a scene only to something clearly bigger
@@ -326,6 +324,8 @@ export class Cinema {
       }
       // Own characters and favourites (+20)
       if ([e.a, e.b, e.c].some((r) => r?.id && (this.sim.favorites.has(r.id) || this.sim.registry.get(r.id)?.custom))) tension += 20;
+      // The narrator's cast (phase G): seen more often
+      else if ([e.a, e.b, e.c].some((r) => r?.id && this.sim.castIds.has(r.id))) tension += 15;
       if (tension < WORTH) {
         if (this.S.moments[e.kind]) {
           this.addMoment({
@@ -358,9 +358,7 @@ export class Cinema {
 
   /** The most important untold moment (of one place, or anywhere); marks it told. */
   private takeMoment(place?: Village): Moment | undefined {
-    const m = this.feed
-      .filter((x) => !x.used && (!place || this.placeOfMoment(x) === place))
-      .sort((a, b) => (MOMENT_PRIO[b.kind] ?? 1) - (MOMENT_PRIO[a.kind] ?? 1) || b.t - a.t)[0];
+    const m = this.feed.filter((x) => !x.used && (!place || this.placeOfMoment(x) === place)).sort((a, b) => (MOMENT_PRIO[b.kind] ?? 1) - (MOMENT_PRIO[a.kind] ?? 1) || b.t - a.t)[0];
     if (m) m.used = true;
     return m;
   }
@@ -404,7 +402,17 @@ export class Cinema {
     if (oldest) options.push(['oldest', { a: oldest.name, n: String(Math.floor(ageOf(oldest, sim.time))) }]);
     const pair = v.houses.map((h) => h.owners.map((id) => sim.byId(id) as Human | undefined).filter((x): x is Human => !!x && !x.dead)).find((o) => o.length === 2);
     if (pair) options.push(['couple', { a: pair[0].name, b: pair[1].name }]);
-    if (kids.length >= 2) options.push(['kids', { a: kids.slice(0, 3).map((h) => h.name).join(', '), n: String(kids.length) }]);
+    if (kids.length >= 2)
+      options.push([
+        'kids',
+        {
+          a: kids
+            .slice(0, 3)
+            .map((h) => h.name)
+            .join(', '),
+          n: String(kids.length),
+        },
+      ]);
     const worker = adults.filter((h) => h.job && this.S.jobs[h.job]);
     if (worker.length) {
       const h = worker[Math.floor(Math.random() * worker.length)];
@@ -449,14 +457,32 @@ export class Cinema {
     for (const a of sim.armies) {
       if (a.battle) {
         const g = sim.byId(a.general);
-        if (g) add(`battle${a.id}`, 'battle', 90, g.x, g.y, () => sim.armies.some((x) => x.id === a.id && !!x.battle), () => sim.byId(a.general) ?? null);
+        if (g)
+          add(
+            `battle${a.id}`,
+            'battle',
+            90,
+            g.x,
+            g.y,
+            () => sim.armies.some((x) => x.id === a.id && !!x.battle),
+            () => sim.byId(a.general) ?? null,
+          );
       } else if (a.state === 'siege') {
         const t = sim.villages.find((v) => v.id === a.target);
         if (t) add(`siege${a.id}`, 'siege', 90, t.x, t.y, () => sim.armies.some((x) => x.id === a.id && x.state === 'siege'));
       } else if (a.state === 'march' || a.state === 'sail') {
         // An army on its way: the war is coming
         const g = sim.byId(a.general);
-        if (g) add(`march${a.id}`, 'army', 65, g.x, g.y, () => sim.armies.some((x) => x.id === a.id && (x.state === 'march' || x.state === 'sail')), () => sim.byId(a.general) ?? null);
+        if (g)
+          add(
+            `march${a.id}`,
+            'army',
+            65,
+            g.x,
+            g.y,
+            () => sim.armies.some((x) => x.id === a.id && (x.state === 'march' || x.state === 'sail')),
+            () => sim.byId(a.general) ?? null,
+          );
       }
     }
     for (const v of sim.volcanoes) {
@@ -475,7 +501,16 @@ export class Cinema {
     // Births from the simulation
     for (const m of sim.moments.splice(0)) this.addMoment(m);
     const hu = sim.hurricane;
-    if (hu) add(`hurricane${hu.name}`, 'hurricane', 95, hu.x, hu.y, () => sim.hurricane === hu, () => (sim.hurricane ? { x: sim.hurricane.x, y: sim.hurricane.y } : null));
+    if (hu)
+      add(
+        `hurricane${hu.name}`,
+        'hurricane',
+        95,
+        hu.x,
+        hu.y,
+        () => sim.hurricane === hu,
+        () => (sim.hurricane ? { x: sim.hurricane.x, y: sim.hurricane.y } : null),
+      );
     if (sim.fireEvent && sim.fires.size >= 5) add(`fire${sim.fireEvent.name}`, 'fire', 80, sim.fireEvent.x, sim.fireEvent.y, () => sim.fires.size > 0);
   }
 
@@ -581,7 +616,11 @@ export class Cinema {
     // Live scenes without an entry
     const live = this.S.lines[`live_${s.kind}`];
     const v = sim.villages.filter((x) => !x.ruin).sort((a, b) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y))[0];
-    return live?.length ? pick(live, Math.floor(s.x + s.y)).replace('{y}', String(sim.year)).replace('{v}', v?.name ?? '') : '';
+    return live?.length
+      ? pick(live, Math.floor(s.x + s.y))
+          .replace('{y}', String(sim.year))
+          .replace('{v}', v?.name ?? '')
+      : '';
   }
 
   /** A new age: "Chapter IV – The Iron Age". */

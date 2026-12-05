@@ -18,6 +18,8 @@
  * Ships sail on deep and shallow water only (path.ts, mover 'ship'). Whoever
  * is on board (`h.aboard`) is off the map and only rides along.
  */
+import { natureOf } from './saga';
+import { sailFactor } from './weather';
 import { stage, stat, type Human, type People } from './agents';
 import { ageIndex, knows } from './inventions';
 import { shipName } from './names';
@@ -219,7 +221,7 @@ export function moveShips(sim: Sim, dt: number) {
       }
       continue;
     }
-    let step = SPEED[ship.kind] * dt * (owns(sim, ship.people, 'lighthouse') ? 1.3 : 1);
+    let step = SPEED[ship.kind] * dt * (owns(sim, ship.people, 'lighthouse') ? 1.3 : 1) * sailFactor(sim, ship.x, ship.y);
     while (step > 0 && ship.path.length) {
       const next = ship.path[0];
       const nx = (next % w) + 0.5;
@@ -366,7 +368,7 @@ function seaBattles(sim: Sim) {
     const guns = knows(sim, ship.people, 'gunpowder');
     ship.shotAt = sim.time + 2 + sim.rand();
     sim.shots.push({ x0: ship.x, y0: ship.y - 0.6, x1: foe.x, y1: foe.y - 0.4, born: sim.time, kind: guns ? 'ball' : 'arrow' });
-    if (guns) sim.puff(ship.x + ship.facing * 0.6, ship.y - 0.6, 4, ['#d8d4c8', '#ffffff', '#b4b9c2']);
+    if (guns) sim.puff(ship.x + ship.facing * 0.6, ship.y - 0.6, 4, ['#c7dcd0', '#ffffff', '#c7dcd0']);
     foe.hp -= (guns ? 18 : 9) * (0.8 + sim.rand() * 0.4);
     if (foe.hp <= 0) sink(sim, foe, ship);
   }
@@ -382,7 +384,7 @@ export function sink(sim: Sim, ship: Ship, by?: Ship) {
   ship.hp = 0;
   sim.ships = sim.ships.filter((s) => s !== ship);
   sim.wrecks.push({ x: ship.x, y: ship.y, until: sim.time + 3 * YEAR, people: ship.people });
-  sim.puff(ship.x, ship.y - 0.4, 14, ['#ffffff', '#d5ecff', '#8a5a2b']);
+  sim.puff(ship.x, ship.y - 0.4, 14, ['#ffffff', '#c7dcd0', '#9e4539']);
   const lost = ship.aboard.length;
   for (const id of ship.aboard) {
     const h = sim.byId(id) as Human | undefined;
@@ -409,9 +411,12 @@ function voyages(sim: Sim) {
       for (const v of harbors) if (canSail(sim, p, 'trader') && v.buildings.some((b) => b.kind === 'market') && !sim.ships.some((s) => s.home === v.id) && sim.rand() < 0.5) traderFrom(sim, v);
       continue;
     }
-    if (canSail(sim, p, 'explorer') && !atSea('explorer') && sim.rand() < 0.5) explore(sim, harbors);
-    if (canSail(sim, p, 'settler') && !atSea('settler') && sim.rand() < 0.2) colonize(sim, harbors);
-    if (canSail(sim, p, 'trader')) for (const v of harbors) if (v.buildings.some((b) => b.kind === 'market') && !sim.ships.some((s) => s.home === v.id && s.kind === 'trader') && sim.rand() < 0.5) traderFrom(sim, v);
+    // Seafaring peoples sail out more often, farmers less (phase F)
+    const sea = 1 + 0.6 * natureOf(sim.saga, p).sea;
+    if (canSail(sim, p, 'explorer') && !atSea('explorer') && sim.rand() < 0.5 * sea) explore(sim, harbors);
+    if (canSail(sim, p, 'settler') && !atSea('settler') && sim.rand() < 0.2 * sea) colonize(sim, harbors);
+    if (canSail(sim, p, 'trader'))
+      for (const v of harbors) if (v.buildings.some((b) => b.kind === 'market') && !sim.ships.some((s) => s.home === v.id && s.kind === 'trader') && sim.rand() < 0.5) traderFrom(sim, v);
     if (canSail(sim, p, 'warship') && !sim.ships.some((s) => s.people === p && s.kind === 'warship' && s.army === undefined) && sim.rand() < 0.4) patrol(sim, p, harbors);
   }
 }
@@ -513,13 +518,7 @@ function traderFrom(sim: Sim, v: Village) {
   const world = sim.world;
   const land = world.landAt(v.x, v.y);
   const partners = sim.villages.filter(
-    (o) =>
-      o !== v &&
-      !o.ruin &&
-      harborOf(o) &&
-      world.landAt(o.x, o.y) !== land &&
-      !isEnemy(sim, { people: v.people, village: v.id }, { people: o.people, village: o.id }) &&
-      world.seen(o.x, o.y),
+    (o) => o !== v && !o.ruin && harborOf(o) && world.landAt(o.x, o.y) !== land && !isEnemy(sim, { people: v.people, village: v.id }, { people: o.people, village: o.id }) && world.seen(o.x, o.y),
   );
   if (!partners.length) return;
   // Its own colonies and mother first, then the nearest
@@ -545,7 +544,7 @@ function tradeAt(sim: Sim, ship: Ship) {
     for (const v of [partner, sim.villages.find((x) => x.id === ship.home)]) if (v?.colonyOf !== undefined) v.colonyLoyalty = Math.min(100, (v.colonyLoyalty ?? 70) + 4);
   }
   partner.tradedWith = sim.villages.find((v) => v.id === ship.home)?.name ?? partner.tradedWith;
-  sim.puff(partner.x + 0.5, partner.y - 0.2, 5, ['#ffe066', '#ffffff']);
+  sim.puff(partner.x + 0.5, partner.y - 0.2, 5, ['#f9c22b', '#ffffff']);
 }
 
 /** Trade lifts the mood between two peoples (war.ts would import this module, so it is set here directly). */
@@ -559,9 +558,7 @@ function patrol(sim: Sim, p: People, harbors: Village[]) {
   const world = sim.world;
   for (const from of harbors) {
     const land = world.landAt(from.x, from.y);
-    const foes = sim.villages.filter(
-      (o) => !o.ruin && harborOf(o) && world.landAt(o.x, o.y) !== land && isEnemy(sim, { people: p, village: from.id }, { people: o.people, village: o.id }),
-    );
+    const foes = sim.villages.filter((o) => !o.ruin && harborOf(o) && world.landAt(o.x, o.y) !== land && isEnemy(sim, { people: p, village: from.id }, { people: o.people, village: o.id }));
     if (!foes.length) continue;
     const foe = foes.sort((a, b) => Math.hypot(a.x - from.x, a.y - from.y) - Math.hypot(b.x - from.x, b.y - from.y))[0];
     const dock = dockOf(world, harborOf(foe)!);
@@ -624,9 +621,7 @@ function landed(sim: Sim, armyId: number) {
 export function ferryHome(sim: Sim, army: Army) {
   const from = sim.villages.find((v) => v.id === army.from);
   const world = sim.world;
-  const stranded = army.members
-    .map((id) => sim.byId(id) as Human | undefined)
-    .filter((h): h is Human => !!h && h.aboard === undefined && !!from && !world.sameLand(h.x, h.y, from.x, from.y));
+  const stranded = army.members.map((id) => sim.byId(id) as Human | undefined).filter((h): h is Human => !!h && h.aboard === undefined && !!from && !world.sameLand(h.x, h.y, from.x, from.y));
   if (!stranded.length || !from) return;
   const left: Human[] = [];
   for (const h of stranded) {

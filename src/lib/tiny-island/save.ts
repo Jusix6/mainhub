@@ -4,6 +4,8 @@
  * wars, favourites, rules and the population history. Tasks and paths are
  * not saved; everyone simply thinks again after loading.
  */
+import { rollSaga, type Saga } from './saga';
+import { newStory, syncCast, type Story } from './narrator';
 import { familyName } from './names';
 import { type BloodFeud } from './drama';
 import { PEOPLES, rollStats, setNextId, type Animal, type Human, type People } from './agents';
@@ -123,6 +125,10 @@ interface SaveData {
   books?: Book[];
   nextBookId?: number;
   tolerance?: [People, number][];
+  /** Update 4, phase F: how the world began (older saves get one rolled from their seed). */
+  saga?: Saga;
+  /** Update 4, phase G: the narrator (older saves start a story in the year they are loaded). */
+  story?: Story;
   /** Set by the migration to v8: lay the streets of every place once (not saved). */
   streets?: boolean;
   /** World wonders (phase H). */
@@ -220,6 +226,8 @@ export function save(sim: Sim, world: World): boolean {
     disasterYear: sim.disasterYear,
     seaYear: sim.seaYear,
     tolerance: [...sim.tolerance],
+    saga: sim.saga ?? undefined,
+    story: sim.story,
   };
   try {
     localStorage.setItem(KEY, JSON.stringify(data));
@@ -424,6 +432,10 @@ export function load(sim: Sim, world: World): boolean {
   sim.disasterYear = d.disasterYear ?? -99;
   sim.seaYear = d.seaYear ?? 0;
   for (const [p, y] of d.tolerance ?? []) sim.tolerance.set(p, y);
+  // Older worlds were all one great island with two peoples: they get a story from their seed, without the start's rules
+  sim.saga = d.saga ?? { ...rollSaga(d.seed, { shape: 'great' }), legacy: true, told: true };
+  sim.story = d.story ?? newStory(sim.year);
+  syncCast(sim);
   restoreTrains(sim);
   if (d.streets) for (const v of sim.villages) if (!v.ruin && !v.merged) layAllStreets(sim, v);
   // Ships plan their course again from where they are

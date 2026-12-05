@@ -32,7 +32,7 @@ export interface League {
   founded: number;
 }
 
-const COLORS = ['#ffd23f', '#7a4fd1', '#e86fa3', '#2fb3a6', '#ff8a1e', '#9fd3ff', '#3ddc84'];
+const COLORS = ['#f9c22b', '#905ea9', '#ed8099', '#0eaf9b', '#f79617', '#8fd3ff', '#91db69'];
 const RANGE = 45;
 /** Two places this close have areas that touch (new places start 22 tiles or more apart). */
 const FUSE_RANGE = 26;
@@ -161,7 +161,11 @@ function fusion(sim: Sim, places: Village[]) {
 }
 
 function fuse(sim: Sim, keep: Village, gone: Village) {
-  const name = fuseNames(keep.name, gone.name, sim.villages.map((v) => v.name));
+  const name = fuseNames(
+    keep.name,
+    gone.name,
+    sim.villages.map((v) => v.name),
+  );
   const before = keep.name;
   for (const h of sim.humans) if (h.village === gone.id) join(h, keep, sim);
   keep.houses.push(...gone.houses);
@@ -184,7 +188,7 @@ function fuse(sim: Sim, keep: Village, gone: Village) {
   gone.ruin = true;
   gone.merged = true;
   keep.name = name;
-  sim.puff(keep.x + 0.5, keep.y - 0.5, 16, ['#ffe066', '#ffffff', '#3ddc84']);
+  sim.puff(keep.x + 0.5, keep.y - 0.5, 16, ['#f9c22b', '#ffffff', '#91db69']);
   sim.chronicle.add({ year: sim.year, kind: 'fusion', a: { id: 0, name, people: keep.people }, v: before, w: gone.name, u: name, x: keep.x, y: keep.y });
 }
 

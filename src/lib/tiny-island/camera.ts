@@ -1,6 +1,6 @@
 /**
  * Camera over the map: position = the world pixel at the centre of the view,
- * zoom = screen pixels per world pixel (1× … 6×; on small screens it may go
+ * zoom = screen pixels per world pixel (1× … 8×; on small screens it may go
  * below 1× so the whole island fits).
  */
 export class Camera {
@@ -8,7 +8,7 @@ export class Camera {
   y = 0;
   zoom = 1;
   min = 1;
-  readonly max = 6;
+  readonly max = 8;
   /** View size in CSS pixels. */
   vw = 1;
   vh = 1;
