@@ -6,6 +6,7 @@
  * couple; a man and a woman have children when food allows, other couples
  * adopt orphans.
  */
+import { bookBirth } from './book';
 import { familyName } from './names';
 import { forbiddenLove } from './drama';
 import { famished } from './hunger';
@@ -251,6 +252,7 @@ export function tryBirth(h: Human, sim: Sim) {
   story(p, sim, 'child', baby.name);
   // A little heart rises (phase E)
   sim.fx.push({ kind: 'birth', x: h.x, y: h.y });
+  bookBirth(sim);
   if (sim.favorites.has(h.id) || sim.favorites.has(p.id)) {
     sim.chronicle.add({ year: sim.year, kind: 'birth', a: refOf(baby), b: refOf(h), c: refOf(p), x: h.x, y: h.y });
   } else {

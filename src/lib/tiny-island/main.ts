@@ -24,6 +24,9 @@ import { TILE, World } from './world';
 import { STARTS, rollSaga, type StartKind } from './saga';
 import { islandShot, TitleCard, type SagaStrings } from './saga-card';
 import { storyKey, storyPanel, type StoryStrings } from './story-panel';
+import { BookView, chapterLabel, type BookStrings } from './book-panel';
+import type { ChronicleEntry } from './chronicle';
+import { roman } from './panels';
 
 const AUTOSAVE_MS = 60_000;
 
@@ -39,6 +42,7 @@ interface MainStrings {
   ages?: Record<string, string>;
   saga?: SagaStrings;
   story?: StoryStrings;
+  book?: BookStrings;
 }
 
 /** Seeds from a link: letters, digits and dashes, short. */
@@ -66,6 +70,8 @@ export function start(root: HTMLElement): () => void {
   renderer.ruinsLabel = S.ruins ?? 'ruins';
   renderer.tierLabels = S.tiers ?? renderer.tierLabels;
   const panels = new Panels(root, S, sim, cam);
+  /** The Book of the World (phase H), made further down. */
+  let bookView: BookView | null = null;
   let playing = false;
 
   // How the land is shown (Update 3, key G), remembered in this browser
@@ -131,6 +137,7 @@ export function start(root: HTMLElement): () => void {
     renderer.effects.clear();
     if (saga) sim.populate();
     panels.select(null);
+    bookView?.reset();
     showSeed();
     frameIsland();
   };
@@ -230,6 +237,34 @@ export function start(root: HTMLElement): () => void {
     sagaKey = key;
     sagaBox.innerHTML = TitleCard.panel(sim, sagaS, S.peoples);
   };
+  // The Book of the World (phase H): its own window, a click on a person finds them (or where they died)
+  const bookBox = $('[data-book]');
+  bookView =
+    bookBox && S.book
+      ? new BookView(
+          bookBox,
+          $('[data-book-title]'),
+          S.book,
+          S.peoples,
+          (e) => panels.text(e as ChronicleEntry),
+          (p) => {
+            const h = sim.byId(p.id);
+            const at = h && !h.dead ? h : p.x !== undefined && p.y !== undefined ? { x: p.x, y: p.y } : null;
+            if (!at) return;
+            controls.toggleWindow(null);
+            cam.x = at.x * TILE;
+            cam.y = at.y * TILE;
+            cam.zoom = Math.max(cam.zoom, 3);
+            cam.clamp();
+            if (h && !h.dead) panels.select(p.id);
+          },
+          () => sim,
+        )
+      : null;
+  if (S.book) {
+    const B = S.book;
+    panels.chapterLine = (n) => B.chronicle.replace('{r}', roman(n)).replace('{l}', chapterLabel(sim, n, B, S.peoples).title);
+  }
   // The Story tab of the Rules window (phase G): what the narrator is doing
   const storyBox = $('[data-story]');
   let storyKeyNow = '';
@@ -250,6 +285,7 @@ export function start(root: HTMLElement): () => void {
         return;
       }
       if (t.closest('[data-tab="story"], [data-win-open="rules"]')) storyKeyNow = '';
+      if (t.closest('[data-win-open="book"]')) queueMicrotask(() => bookView?.render());
       if (t.closest('[data-saga-new]')) {
         fresh(newSeed(), pickedStart());
         sagaKey = '';
@@ -262,6 +298,16 @@ export function start(root: HTMLElement): () => void {
     { signal: ac.signal },
   );
   window.addEventListener('keydown', (e) => card?.key(e) && e.stopImmediatePropagation(), { capture: true, signal: ac.signal });
+  // The arrows turn the pages while the book is open
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || $('[data-win="book"]')?.hidden || (e.target as Element | null)?.closest('select, input, textarea')) return;
+      e.preventDefault();
+      bookView?.turn(e.key === 'ArrowLeft' ? -1 : 1);
+    },
+    { signal: ac.signal },
+  );
 
   const play = (story = true) => {
     playing = true;
@@ -396,6 +442,7 @@ export function start(root: HTMLElement): () => void {
     describe,
     music,
     (k) => S.ages?.[k] ?? k,
+    (n) => (S.book ? chapterLabel(sim, n, S.book, S.peoples) : null),
   );
   let musicOn = false;
   let musicTouched = false;
@@ -471,6 +518,7 @@ export function start(root: HTMLElement): () => void {
     if (now - moodAt > 1000) {
       renderSaga();
       renderStory();
+      bookView?.render();
     }
     sim.advance(dt * scale);
     if (now - moodAt > 1000) {

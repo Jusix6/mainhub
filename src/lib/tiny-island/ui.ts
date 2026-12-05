@@ -129,7 +129,9 @@ export class Controls {
       });
     });
     this.on(root, 'click', (e) => {
-      const el = (e.target as Element).closest<HTMLElement>('[data-tool], [data-size], [data-speed], [data-tab], [data-random], [data-people], [data-win-open], [data-win-close], [data-drop-tool], [data-borders], [data-heatwave], [data-cinema]');
+      const el = (e.target as Element).closest<HTMLElement>(
+        '[data-tool], [data-size], [data-speed], [data-tab], [data-random], [data-people], [data-win-open], [data-win-close], [data-drop-tool], [data-borders], [data-heatwave], [data-cinema]',
+      );
       if (!el) return;
       if (el.hasAttribute('data-cinema')) {
         this.hooks.onCinema?.();
@@ -215,7 +217,8 @@ export class Controls {
     const chip = this.root.querySelector<HTMLElement>('[data-drop-tool]');
     if (chip) {
       chip.hidden = this.tool === 'move' || this.openWindow() === 'build';
-      const label = this.tool === 'character' ? (this.placing?.name ?? '') : this.tool === 'human' ? this.S.life.human : (this.root.querySelector<HTMLElement>(`[data-tool="${this.tool}"]`)?.title ?? '');
+      const label =
+        this.tool === 'character' ? (this.placing?.name ?? '') : this.tool === 'human' ? this.S.life.human : (this.root.querySelector<HTMLElement>(`[data-tool="${this.tool}"]`)?.title ?? '');
       chip.querySelector('[data-current]')!.textContent = label;
     }
   }
@@ -485,8 +488,8 @@ export class Controls {
         // The character editor closes first (editor.ts marks the key as used)
         if (e.defaultPrevented || this.root.querySelector('[data-editor]:not([hidden])')) return;
         this.toggleWindow(null);
-      } else if (!e.ctrlKey && !e.metaKey && !e.altKey && ['b', 'r', 'w', 'd'].includes(e.key.toLowerCase())) {
-        this.toggleWindow({ b: 'build', r: 'rules', w: 'world', d: 'disasters' }[e.key.toLowerCase()]!);
+      } else if (!e.ctrlKey && !e.metaKey && !e.altKey && ['b', 'r', 'w', 'd', 'h'].includes(e.key.toLowerCase())) {
+        this.toggleWindow({ b: 'build', r: 'rules', w: 'world', d: 'disasters', h: 'book' }[e.key.toLowerCase()]!);
       } else if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'k') {
         this.hooks.onCinema?.();
       } else if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'g') {

@@ -322,12 +322,13 @@ function figureColors(p: PersonLook, shown: 'child' | 'adult' | 'old', rim: stri
 }
 
 /** The editor preview: the person drawn big on its own canvas (pixel look). */
-export function paintPreview(canvas: HTMLCanvasElement, p: PersonLook & { age: number }) {
+export function paintPreview(canvas: HTMLCanvasElement, p: PersonLook & { age: number; king?: boolean; prophet?: boolean }) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   const age = p.age < 15 ? 'child' : p.age >= 60 ? 'old' : 'adult';
   const shown = age === 'old' && hasPower(p, 'eternalYouth') ? 'adult' : age;
-  const spec = baseSpec(p, shown, { robe: p.job === 'priest' || p.job === 'missionary' });
+  // A crown for a king or queen (the Book of the World's portraits)
+  const spec = baseSpec(p, shown, { hat: p.king && shown !== 'child' ? 'crown' : undefined, robe: p.job === 'priest' || p.job === 'missionary' || p.prophet });
   spec.tool = shown === 'child' ? null : shown === 'old' ? 'cane' : (JOB_TOOL[p.job ?? ''] ?? null);
   const fig = composeFigure(spec);
   const colors = figureColors(p, shown, DARK_RIM, BLADE.iron);

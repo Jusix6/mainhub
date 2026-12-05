@@ -6,7 +6,7 @@ cover: ../../assets/updates/ti4-title.webp
 ---
 
 Update 4 had two goals: the island should look like a real pixel game, and
-every world should tell its own story. It was built in seven phases.
+every world should tell its own story. It was built in eight phases.
 
 ![Every world starts with a title card: its name, its myth and a prophecy](../../assets/updates/ti4-title.webp)
 
@@ -62,6 +62,33 @@ tension over time, the main characters and the open threads.
 
 ![The Saga tab: the world's name, myth, prophecy and peoples](../../assets/updates/ti4-saga.webp)
 
+## The Book of the World
+
+Every world now writes its own book: **The Book of** the island, opened
+with the new 📖 button or the H key. A new chapter starts with each new act,
+with each turning point, or after 80 years. Each chapter gets a title from
+its biggest event, like «Chapter II – The League» or «The Fire of Mount
+Ash».
+
+A page tells the chapter in a few sentences, with the real names, places
+and numbers. Next to it are the main character, drawn as a portrait, and a
+map of the borders at the end of the chapter. Below that: how many were
+born, how many died, and who ruled. The chapter that is still running is
+written live.
+
+![A page of the book: the story, the hero and the borders](../../assets/updates/ti4-book.webp)
+
+- **Persons.** A list of all main characters with their life dates. A
+  click takes you to them, or to their grave.
+- **Save as image.** One page, or the whole book with a cover.
+- **Epilogues.** When a people dies out, or in the year 1000, the book
+  looks back on everything so far. Then the story goes on.
+- **In the cinema.** The end of each chapter gets its own card.
+
+![A page saved as an image](../../assets/updates/ti4-book-page.webp)
+
+![The cinema shows the end of a chapter](../../assets/updates/ti4-book-cinema.webp)
+
 ## What was hard
 
 - **Testing a narrator.** A story needs a hundred years to show anything. My
@@ -71,6 +98,10 @@ tension over time, the main characters and the open threads.
   about half a minute per world.
 - **Small figures with detail.** The first new figures were as big as a
   house. Now they are drawn at half size but with twice the detail.
+- **A book that writes itself.** The chronicle forgets old entries, so the
+  book keeps its own notes: the best events, the dead, the rulers and how
+  the main characters looked. Births are counted separately, because the
+  chronicle only lists the births of favourites.
 - **Many islands on one screen.** The title card first only showed the main
   island. Now the camera flies from the open sea over all known islands.
 
@@ -82,4 +113,5 @@ tension over time, the main characters and the open threads.
 - The strait between twin islands sometimes became a straight line into
   the open sea.
 - The lake of a ring island looked like the deep ocean.
-- Old saves still load. They get a world name and story of their own.
+- Old saves still load. They get a world name and story of their own, and
+  their book starts where they are now.

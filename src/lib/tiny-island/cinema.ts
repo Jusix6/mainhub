@@ -228,6 +228,8 @@ export class Cinema {
     private readonly describe: (e: ChronicleEntry) => string,
     private readonly music: Music,
     private readonly ageName: (key: string) => string,
+    /** The Book of the World (phase H): title and years of a finished chapter. */
+    private readonly bookChapter?: (n: number) => { title: string; years: string } | null,
   ) {}
 
   start() {
@@ -315,6 +317,11 @@ export class Cinema {
     if (!fresh.length) return;
     this.seen = fresh[0].id;
     for (const e of fresh.slice().reverse()) {
+      // The end of a chapter of the Book of the World: only its card, no scene
+      if (e.kind === 'chapter') {
+        this.bookCard(e, now);
+        continue;
+      }
       let tension = (TENSION as Record<string, number | undefined>)[e.kind] ?? BASE[e.kind] ?? 15;
       // The first death of the island
       let kind: string = e.kind;
@@ -346,7 +353,7 @@ export class Cinema {
       const at = this.placeOf(e);
       if (!at) continue;
       this.candidates.push({ key: `e${e.id}`, kind, tension, x: at.x, y: at.y, zoom: this.zoomFor(kind), entry: e, expires: now + 15000 });
-      if (e.kind === 'newAge') this.chapterCard(e, now);
+      if (e.kind === 'newAge') this.ageCard(e, now);
     }
   }
 
@@ -623,15 +630,31 @@ export class Cinema {
       : '';
   }
 
-  /** A new age: "Chapter IV – The Iron Age". */
-  private chapterCard(e: ChronicleEntry, now: number) {
+  /** A new age: its name on a card ("The Iron Age"; the chapters are the book's since phase H). */
+  private ageCard(e: ChronicleEntry, now: number) {
     const idx = AGES.indexOf((e.w ?? '') as (typeof AGES)[number]) + 1;
     if (idx <= this.chapter && this.chapter > 1) return;
     this.chapter = Math.max(this.chapter + 1, idx);
+    this.showCard(this.ageName(e.w ?? ''), '', now + 3500);
+  }
+
+  /** A chapter of the Book of the World ends: its title on a card, with its number and years. */
+  private bookCard(e: ChronicleEntry, now: number) {
+    const ch = this.bookChapter?.(e.n ?? 1);
+    if (ch) this.showCard(ch.title, ch.years, now + 6000);
+  }
+
+  private showCard(title: string, small: string, until: number) {
     const card = this.view.querySelector<HTMLElement>('[data-cine-chapter]');
     if (!card) return;
-    card.textContent = this.S.chapter.replace('{n}', roman(this.chapter)).replace('{a}', this.ageName(e.w ?? ''));
-    this.chapterUntil = now + 3500;
+    card.textContent = '';
+    if (small) {
+      const k = document.createElement('small');
+      k.textContent = small;
+      card.append(k);
+    }
+    card.append(title);
+    this.chapterUntil = until;
   }
 
   /** The camera glides after the scene (follows what moves), zooming in or out. */

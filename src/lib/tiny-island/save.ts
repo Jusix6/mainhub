@@ -4,6 +4,7 @@
  * wars, favourites, rules and the population history. Tasks and paths are
  * not saved; everyone simply thinks again after loading.
  */
+import { newBook, type WorldBook } from './book';
 import { rollSaga, type Saga } from './saga';
 import { newStory, syncCast, type Story } from './narrator';
 import { familyName } from './names';
@@ -129,6 +130,8 @@ interface SaveData {
   saga?: Saga;
   /** Update 4, phase G: the narrator (older saves start a story in the year they are loaded). */
   story?: Story;
+  /** Update 4, phase H: the Book of the World (older saves begin a book where they are loaded). */
+  book?: WorldBook;
   /** Set by the migration to v8: lay the streets of every place once (not saved). */
   streets?: boolean;
   /** World wonders (phase H). */
@@ -228,6 +231,7 @@ export function save(sim: Sim, world: World): boolean {
     tolerance: [...sim.tolerance],
     saga: sim.saga ?? undefined,
     story: sim.story,
+    book: sim.book,
   };
   try {
     localStorage.setItem(KEY, JSON.stringify(data));
@@ -435,6 +439,7 @@ export function load(sim: Sim, world: World): boolean {
   // Older worlds were all one great island with two peoples: they get a story from their seed, without the start's rules
   sim.saga = d.saga ?? { ...rollSaga(d.seed, { shape: 'great' }), legacy: true, told: true };
   sim.story = d.story ?? newStory(sim.year);
+  sim.book = d.book ?? { ...newBook(sim.year, 'resume'), seenActs: sim.story.acts, seenTwists: sim.story.used.length };
   syncCast(sim);
   restoreTrains(sim);
   if (d.streets) for (const v of sim.villages) if (!v.ruin && !v.merged) layAllStreets(sim, v);

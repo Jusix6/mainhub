@@ -105,6 +105,7 @@ const strings = {
   borders: T.bar.borderModes,
   saga: T.saga,
   story: T.story,
+  book: T.book,
 };
 const E = T.editor;
 const hairColors = [...HAIRS, GREY_HAIR, '#f4f1e8', '#e86fa3'];
@@ -350,6 +351,9 @@ const speeds = [
         <button type="button" class="ti__bar-btn" data-chron-toggle aria-expanded="false" aria-controls="ti-chronicle" title={`${T.chronicle.toggle} (C)`}>
           <span class="ti__bar-icon" aria-hidden="true">📜</span><span class="ti__bar-name">{T.chronicle.title}</span>
         </button>
+        <button type="button" class="ti__bar-btn" data-win-open="book" aria-expanded="false" aria-controls="ti-win-book" title={`${T.book.hint} (H)`}>
+          <span class="ti__bar-icon" aria-hidden="true">📖</span><span class="ti__bar-name">{T.book.button}</span>
+        </button>
         <button type="button" class="ti__bar-btn" data-cinema title={`${B.cinemaHint} (K)`}>
           <span class="ti__bar-icon" aria-hidden="true">🎬</span><span class="ti__bar-name">{B.cinema}</span>
         </button>
@@ -361,6 +365,14 @@ const speeds = [
         </button>
       </nav>
     </div>
+
+    <section class="ti__win ti__win--world ti__win--book" id="ti-win-book" data-win="book" aria-labelledby="ti-book-title" hidden>
+      <header class="ti__win-head">
+        <h2 class="ti__win-title" id="ti-book-title" data-book-title>📖 {T.book.button}</h2>
+        <button type="button" class="ti__win-close" data-win-close aria-label={B.close} title={B.close}>×</button>
+      </header>
+      <div class="ti__wbody ti__book" data-book></div>
+    </section>
 
     <section class="ti__win ti__win--world" id="ti-win-world" data-win="world" data-tabset aria-labelledby="ti-world-title" hidden>
       <header class="ti__win-head">
@@ -1464,6 +1476,222 @@ const speeds = [
     letter-spacing: 0.06em;
     transform: translate(-50%, -50%);
     animation: cine-in 1200ms ease-out;
+  }
+
+  .ti__cine-chapter :global(small) {
+    display: block;
+    margin-bottom: 4px;
+    font-size: 0.42em;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    opacity: 0.8;
+  }
+
+  /* Update 4, phase H: the Book of the World */
+  .ti__win--book {
+    grid-template-rows: auto minmax(0, 1fr);
+    max-height: 600px;
+  }
+
+  .ti__book :global(.ti__book-nav) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 8px;
+    font-size: 13px;
+  }
+
+  .ti__book :global(.ti__book-gap) {
+    flex: 1;
+  }
+
+  .ti__book :global(.ti__book-arrow) {
+    width: 32px;
+    height: 30px;
+    padding: 0;
+    cursor: pointer;
+  }
+
+  .ti__book :global(.ti__book-contents) {
+    max-width: min(46vw, 340px);
+    height: 30px;
+    font: inherit;
+  }
+
+  .ti__book :global(.ti__btn) {
+    font-size: 12px;
+  }
+
+  .ti__book :global(.ti__book-page) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 260px;
+    gap: 22px;
+    padding: 20px 24px;
+    color: var(--ti-ink);
+    background: radial-gradient(ellipse at center, #f6ebcf 55%, #e4cf9f 100%);
+    border: 3px solid var(--ti-wood);
+    box-shadow: inset 0 0 0 2px #f6ebcf, inset 0 0 30px rgb(122 98 73 / 0.25);
+  }
+
+  .ti__book :global(.ti__book-kicker) {
+    margin: 0;
+    color: var(--ti-muted);
+    font-family: var(--ti-pixel);
+    font-size: 12px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  .ti__book :global(.ti__book-title) {
+    margin: 2px 0 10px;
+    font-family: var(--ti-pixel);
+    font-size: 26px;
+    font-weight: 400;
+    line-height: 1.15;
+  }
+
+  .ti__book :global(.ti__book-text) {
+    margin: 0 0 8px;
+    font-family: var(--ti-book);
+    font-size: 15px;
+    line-height: 1.5;
+  }
+
+  .ti__book :global(.ti__book-text.is-first) {
+    display: flow-root;
+  }
+
+  .ti__book :global(.ti__note) {
+    font-size: 13px;
+  }
+
+  .ti__book :global(.ti__book-text.is-first::first-letter) {
+    float: left;
+    margin: 2px 6px 0 0;
+    color: var(--ti-red);
+    font-family: var(--ti-pixel);
+    font-size: 40px;
+    line-height: 0.9;
+  }
+
+  .ti__book :global(.ti__book-live) {
+    margin: 4px 0 8px;
+    color: var(--ti-muted);
+    font-size: 12px;
+    font-style: italic;
+  }
+
+  .ti__book :global(.ti__book-facts) {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 3px 10px;
+    margin: 12px 0 0;
+    padding-top: 10px;
+    border-top: 1px dashed rgb(59 42 26 / 0.35);
+    font-size: 12px;
+  }
+
+  .ti__book :global(.ti__book-facts dt) {
+    color: var(--ti-muted);
+    font-family: var(--ti-pixel);
+  }
+
+  .ti__book :global(.ti__book-facts dd) {
+    margin: 0;
+  }
+
+  .ti__book :global(.ti__book-right) {
+    display: grid;
+    align-content: start;
+    gap: 14px;
+  }
+
+  .ti__book :global(.ti__book-portrait),
+  .ti__book :global(.ti__book-map) {
+    margin: 0;
+    text-align: center;
+  }
+
+  .ti__book :global(.ti__book-portrait canvas) {
+    width: 120px;
+    height: 160px;
+    image-rendering: pixelated;
+    background: radial-gradient(circle at 50% 60%, #fbf3dc 40%, #e9d6a8 100%);
+    border: 3px double var(--ti-wood);
+  }
+
+  .ti__book :global(.ti__book-portrait.is-empty) {
+    padding: 40px 10px;
+    border: 3px double rgb(138 90 46 / 0.4);
+    color: var(--ti-muted);
+  }
+
+  .ti__book :global(.ti__book-map canvas) {
+    display: block;
+    width: 100%;
+    height: auto;
+    image-rendering: pixelated;
+    border: 2px solid var(--ti-ink);
+  }
+
+  .ti__book :global(figcaption) {
+    margin-top: 4px;
+    font-size: 12px;
+  }
+
+  .ti__book :global(.ti__book-name) {
+    padding: 0;
+    color: var(--ti-ink);
+    background: none;
+    border: 0;
+    font: inherit;
+    font-weight: 700;
+    text-decoration: underline dotted;
+    cursor: pointer;
+  }
+
+  .ti__book :global(.ti__book-persons ul) {
+    display: grid;
+    gap: 4px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: 13px;
+  }
+
+  .ti__book :global(.ti__book-persons li) {
+    display: grid;
+    grid-template-columns: 120px auto 1fr auto;
+    gap: 8px;
+    align-items: baseline;
+  }
+
+  .ti__book :global(.ti__book-persons li.is-gone) {
+    opacity: 0.7;
+  }
+
+  .ti__book :global(.ti__book-role),
+  .ti__book :global(.ti__book-persons small) {
+    color: var(--muted);
+    font-size: 11px;
+  }
+
+  .ti__book :global(.ti__book-ch) {
+    padding: 0 4px;
+    font-size: 11px;
+    cursor: pointer;
+  }
+
+  @media (max-width: 640px) {
+    .ti__book :global(.ti__book-page) {
+      grid-template-columns: 1fr;
+      padding: 14px;
+    }
+
+    .ti__book :global(.ti__book-persons li) {
+      grid-template-columns: 1fr auto;
+    }
   }
 
   .ti__cine-chapter[hidden],

@@ -354,6 +354,8 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
 export class Panels {
   selected: number | null = null;
+  /** The line for the end of a chapter of the Book of the World (phase H, set by main.ts). */
+  chapterLine?: (n: number) => string;
   following = false;
   /** The place whose profile is open (instead of a person), if any. */
   selectedVillage: number | null = null;
@@ -1552,13 +1554,15 @@ export class Panels {
                                         ? C.cultureLevel.replace('{l}', this.S.culture.levels[e.w ?? ''] ?? '')
                                         : e.kind === 'withdrew' && e.cause === 'war'
                                           ? C.drivenOut
-                                          : e.kind === 'act'
-                                            ? C.act.replace('{l}', C.acts[e.w ?? ''] ?? '').replace('{r}', roman(e.n ?? 1))
-                                            : e.kind === 'sign'
-                                              ? (C.sign[e.w ?? ''] ?? C.sign.other)
-                                              : e.kind === 'claimDropped'
-                                                ? `${C.claimDropped}${C.claimDroppedWhy[e.cause ?? ''] ?? ''}`
-                                                : C[e.kind];
+                                          : e.kind === 'chapter'
+                                            ? (this.chapterLine?.(e.n ?? 1) ?? '')
+                                            : e.kind === 'act'
+                                              ? C.act.replace('{l}', C.acts[e.w ?? ''] ?? '').replace('{r}', roman(e.n ?? 1))
+                                              : e.kind === 'sign'
+                                                ? (C.sign[e.w ?? ''] ?? C.sign.other)
+                                                : e.kind === 'claimDropped'
+                                                  ? `${C.claimDropped}${C.claimDroppedWhy[e.cause ?? ''] ?? ''}`
+                                                  : C[e.kind];
     return esc(tpl)
       .replace('{a}', this.ref(e.a))
       .replace('{b}', this.ref(e.b))

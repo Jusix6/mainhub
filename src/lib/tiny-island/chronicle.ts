@@ -168,7 +168,8 @@ export interface ChronicleEntry {
     | 'act'
     | 'sign'
     | 'chosen'
-    | 'prophecy';
+    | 'prophecy'
+    | 'chapter';
   a: Ref;
   b?: Ref;
   c?: Ref;
@@ -235,6 +236,7 @@ export const TENSION: Partial<Record<ChronicleEntry['kind'], number>> = {
   sign: 70,
   chosen: 75,
   prophecy: 100,
+  chapter: 30,
 };
 
 export class Chronicle {
@@ -242,9 +244,13 @@ export class Chronicle {
   /** Goes up with every change, so the list is only redrawn when needed. */
   version = 0;
   private nextId = 1;
+  /** Sees every new line (the Book of the World, phase H). */
+  onAdd?: (e: ChronicleEntry) => void;
 
   add(e: Omit<ChronicleEntry, 'id'>) {
-    this.entries.unshift({ ...e, id: this.nextId++ });
+    const entry = { ...e, id: this.nextId++ };
+    this.entries.unshift(entry);
+    this.onAdd?.(entry);
     if (this.entries.length > CHRONICLE_MAX) this.entries.length = CHRONICLE_MAX;
     this.version++;
   }

@@ -59,6 +59,7 @@ import { countKill, cultureTick, onHeroDeath, type Legend, type Work } from './c
 import { BALANCE } from './balance';
 import { hungerTick } from './hunger';
 import { narratorTick, newStory, type Story } from './narrator';
+import { bookNote, bookTick, newBook, type WorldBook } from './book';
 import { placeStart, sagaTick, SCARCE_FOOD } from './starts';
 import type { Saga } from './saga';
 import { pickName, familyName } from './names';
@@ -135,6 +136,8 @@ export class Sim {
   /** The narrator (Update 4, phase G): acts, tension, cast, turning points; and who is in the cast now. */
   story: Story = newStory(1);
   readonly castIds = new Set<number>();
+  /** The Book of the World (Update 4, phase H). */
+  book: WorldBook = newBook(1);
   /** Kingdom of each people that has one (kingdoms.ts). */
   readonly kingdoms = new Map<People, Kingdom>();
   /** What each people has invented so far (inventions.ts). */
@@ -215,6 +218,7 @@ export class Sim {
   private rows = 0;
 
   constructor(readonly world: World) {
+    this.chronicle.onAdd = (e) => bookNote(this, e);
     this.rand = randFor(world.seed, 'sim');
   }
 
@@ -259,6 +263,7 @@ export class Sim {
     this.saga = null;
     this.story = newStory(1);
     this.castIds.clear();
+    this.book = newBook(1);
     this.slashes = [];
     this.shots = [];
     this.stableYear = 0;
@@ -361,6 +366,7 @@ export class Sim {
       disasterYear(this);
       hungerTick(this);
       narratorTick(this);
+      bookTick(this);
       sagaTick(this);
       dramaTick(this);
       leagueTick(this);
