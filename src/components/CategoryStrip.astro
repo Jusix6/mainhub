@@ -10,7 +10,7 @@ import Icon from './Icon.astro';
   {
     CATEGORIES.map((c, i) => (
       <li class="strip__item" style={`--tile: var(${c.color}); --i: ${i}`}>
-        <a class="tile" href={`/projects?cat=${c.slug}`}>
+        <a class="tile" href={c.href ?? `/projects?cat=${c.slug}`}>
           <span class="tile__icon" aria-hidden="true">
             <Icon name={c.icon} size={28} />
           </span>

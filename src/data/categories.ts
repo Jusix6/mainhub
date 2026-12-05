@@ -3,14 +3,7 @@
  * `color` is a CSS custom property defined in src/styles/tokens.css.
  * `icon` is a key resolved by the Icon component (added in phase 2).
  */
-export const CATEGORY_SLUGS = [
-  'apps',
-  'games',
-  'music',
-  'videos',
-  'products',
-  'experiments',
-] as const;
+export const CATEGORY_SLUGS = ['apps', 'games', 'music', 'videos', 'products', 'experiments'] as const;
 
 export type CategorySlug = (typeof CATEGORY_SLUGS)[number];
 
@@ -21,12 +14,14 @@ export interface Category {
   blurb: string;
   color: `--c-${string}`;
   icon: string;
+  /** A page of its own (e.g. /music); the category tiles link there instead of the filtered overview. */
+  href?: string;
 }
 
 export const CATEGORIES: readonly Category[] = [
   { slug: 'apps', label: 'Apps', blurb: 'iOS and beyond', color: '--c-blue', icon: 'apps' },
   { slug: 'games', label: 'Games', blurb: 'Made with Godot', color: '--c-pink', icon: 'games' },
-  { slug: 'music', label: 'Music', blurb: 'Tracks and releases', color: '--c-purple', icon: 'music' },
+  { slug: 'music', label: 'Music', blurb: 'Tracks and releases', color: '--c-purple', icon: 'music', href: '/music' },
   { slug: 'videos', label: 'Videos', blurb: 'YouTube and streams', color: '--c-orange', icon: 'videos' },
   { slug: 'products', label: 'Digital Products', blurb: 'Templates, packs, tools', color: '--c-yellow', icon: 'products' },
   { slug: 'experiments', label: 'Experiments', blurb: 'Prototypes and weird stuff', color: '--c-green', icon: 'experiments' },

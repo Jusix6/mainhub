@@ -5,10 +5,13 @@
  * State lives in the URL (?cat=games&status=released) via replaceState so
  * links are shareable without polluting browser history.
  */
-import { CATEGORIES } from '@/data/categories';
+import { CATEGORIES, getCategory } from '@/data/categories';
 import { STATUSES } from '@/data/statuses';
 import { UI } from '@/data/ui';
 import Icon from './Icon.astro';
+
+/** Music has a page of its own: the Music filter points there. */
+const music = getCategory('music');
 ---
 
 <div class="filters" data-filter-bar>
@@ -44,6 +47,12 @@ import Icon from './Icon.astro';
       }
     </div>
   </fieldset>
+
+  <a class="room" href={music.href} data-cat-callout={music.slug} style={`--chip: var(${music.color})`} hidden>
+    <Icon name={music.icon} size={22} />
+    <span class="room__text">{UI.music.callout}</span>
+    <span class="room__cta">{UI.music.calloutCta} <Icon name="arrow" size={18} /></span>
+  </a>
 </div>
 
 <style>
@@ -112,6 +121,47 @@ import Icon from './Icon.astro';
     box-shadow: var(--shadow-sm);
   }
 
+  .room {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-3);
+    align-items: center;
+    padding: var(--space-3);
+    color: var(--ink);
+    background: var(--chip);
+    border: var(--line) solid var(--ink);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow);
+    text-decoration: none;
+    font-weight: 700;
+    transition:
+      transform var(--t-fast) var(--ease-pop),
+      box-shadow var(--t-fast) var(--ease-pop);
+  }
+
+  .room[hidden] {
+    display: none;
+  }
+
+  .room:hover {
+    transform: translate(-2px, -2px);
+    box-shadow: var(--shadow-lg);
+  }
+
+  .room__text {
+    flex: 1 1 12em;
+  }
+
+  .room__cta {
+    display: inline-flex;
+    gap: var(--space-1);
+    align-items: center;
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+
   /* Wide screens: each group gets the whole row, so the chips don't break into three lines */
   @media (min-width: 640px) {
     .filters__chips {
@@ -135,6 +185,7 @@ import Icon from './Icon.astro';
     const cards = Array.from(grid.querySelectorAll<HTMLElement>('[data-category]'));
     const empty = document.querySelector<HTMLElement>('[data-filter-empty]');
     const groups = Array.from(bar.querySelectorAll<HTMLElement>('[data-filter-group]'));
+    const callouts = Array.from(bar.querySelectorAll<HTMLElement>('[data-cat-callout]'));
 
     const state: Record<Group, string> = { cat: 'all', status: 'all' };
 
@@ -154,6 +205,7 @@ import Icon from './Icon.astro';
         if (show) visible++;
       }
       if (empty) empty.hidden = visible > 0;
+      for (const a of callouts) a.hidden = a.dataset.catCallout !== state.cat;
 
       for (const group of groups) {
         const g = group.dataset.filterGroup as Group;

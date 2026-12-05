@@ -83,4 +83,36 @@ const legal = defineCollection({
   }),
 });
 
-export const collections = { projects, updates, schedule, legal };
+/**
+ * Records on /music: one .md per single or album, written by `npm run music` and then
+ * edited by hand. Duration and waveform come from src/data/music.json (generated).
+ */
+const records = defineCollection({
+  loader: glob({ pattern: '**/*.md', base: './src/content/records' }),
+  schema: ({ image }) =>
+    z.object({
+      title: z.string().min(1),
+      kind: z.enum(['single', 'ep', 'album']).default('single'),
+      date: z.coerce.date(),
+      cover: image(),
+      /** Optional link to the project page about it. */
+      project: reference('projects').optional(),
+      tracks: z
+        .array(
+          z.object({
+            title: z.string().min(1),
+            /** Path below src/assets/music/, e.g. beat01/01.mp3 */
+            audio: z.string().regex(/^[a-z0-9-]+\/\d{2}\.mp3$/, 'audio: <slug>/<nn>.mp3 (made by npm run music)'),
+            bpm: z.number().int().min(30).max(300).optional(),
+            key: z.string().max(20).optional(),
+            /** Which side of the vinyl. Left out: the tracks are split into two sides of about the same length. */
+            side: z.enum(['A', 'B']).optional(),
+          }),
+        )
+        .min(1),
+      /** Drafts are visible in `astro dev` only. */
+      draft: z.boolean().default(false),
+    }),
+});
+
+export const collections = { projects, updates, schedule, legal, records };

@@ -144,7 +144,7 @@ const socials = SITE.socials.map((s) => {
   {
     CATEGORIES.map((c) => (
       <template data-tile={`cat:${c.slug}`} data-tab="projects" data-name={c.label} data-sizes="2x2 3x2 2x1" data-fit="fill">
-        <a class="ct ct--cat" style={`--fill: var(${c.color})`} href={`/projects?cat=${c.slug}`}>
+        <a class="ct ct--cat" style={`--fill: var(${c.color})`} href={c.href ?? `/projects?cat=${c.slug}`}>
           <span class="ct__cat">
             <span class="ct__icon">
               <Icon name={c.icon} size={26} />

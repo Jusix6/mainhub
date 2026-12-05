@@ -18,6 +18,8 @@
  *   ]
  * }
  *
+ * Optional "media" emulates CSS media features for the whole run (headless Chrome
+ * says prefers-reduced-motion: reduce, which switches animations off).
  * "js" is the body of an async function run in the page: it may await and
  * return a value (printed). Local pages work too (http://localhost:4321/...);
  * there the dev hooks such as window.tinyIsland are available, remove the dev
@@ -43,7 +45,7 @@ if (!CHROME) throw new Error('Chrome not found, set CHROME=<path>');
 
 const port = 9300 + Math.floor(Math.random() * 500);
 const profile = mkdtempSync(join(tmpdir(), 'shots-'));
-const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, '--hide-scrollbars', '--mute-audio', `--window-size=${cfg.width},${cfg.height}`, 'about:blank'], { stdio: 'ignore' });
+const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, '--hide-scrollbars', '--mute-audio', '--autoplay-policy=no-user-gesture-required', `--window-size=${cfg.width},${cfg.height}`, 'about:blank'], { stdio: 'ignore' });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 try {
@@ -87,6 +89,8 @@ try {
 
   await send('Page.enable');
   await size(cfg.width, cfg.height);
+  // e.g. "media": [{ "name": "prefers-reduced-motion", "value": "no-preference" }] (headless reports "reduce")
+  if (cfg.media) await send('Emulation.setEmulatedMedia', { features: cfg.media });
   await go(cfg.url);
   for (const s of cfg.steps) {
     if (s.width) await size(s.width, s.height);

@@ -28,3 +28,9 @@ Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 .idea/
+
+# raw audio and covers for npm run music (the site only gets the MP3s)
+music-inbox/
+
+# Blender working files and renders for the turntable (the model is built by scripts/turntable/)
+music-3d/

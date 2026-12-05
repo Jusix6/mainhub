@@ -14,7 +14,9 @@
     "logo": "node scripts/logo-icons.mjs",
     "shots": "node scripts/screenshots.mjs",
     "deploy": "npm run build && npx wrangler@4 deploy",
-    "astro": "astro"
+    "astro": "astro",
+    "music": "node scripts/music-import.mjs",
+    "music:room": "node scripts/music-room.mjs"
   },
   "dependencies": {
     "@astrojs/rss": "^4.0.19",
@@ -33,6 +35,9 @@
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
     "@types/three": "^0.181.0",
     "typescript": "^5.0.0",
     "wrangler": "^4.156.1"

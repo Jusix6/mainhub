@@ -52,3 +52,22 @@ export function game(o: { name: string; description: string; url: string; image?
     offers: { '@type': 'Offer', price: 0, priceCurrency: 'CHF' },
   };
 }
+
+/** The records on /music as a playlist of recordings. */
+export function playlist(o: { name: string; url: string; tracks: { name: string; duration: string; date: Date; url: string }[] }): JsonLd {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'MusicPlaylist',
+    name: o.name,
+    url: o.url,
+    numTracks: o.tracks.length,
+    track: o.tracks.map((t) => ({
+      '@type': 'MusicRecording',
+      name: t.name,
+      duration: t.duration,
+      datePublished: t.date.toISOString().slice(0, 10),
+      url: t.url,
+      byArtist: person(),
+    })),
+  };
+}

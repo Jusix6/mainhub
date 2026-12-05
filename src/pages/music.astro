@@ -1,0 +1,1255 @@
+---
+/**
+ * /music: the records and a player. Phase A of the turntable plan: works without
+ * any 3D, and stays as the fallback (old devices, screen readers, no WebGL) once
+ * the 3D room is on top. The audio lives in src/lib/music-player.ts.
+ *
+ * Phase D: the 3D room (src/lib/music-room.ts) sits above the player. The poster
+ * (a Cycles render of the same shot) stands in until it is ready, and stays if
+ * WebGL is missing. With Save-Data on it waits for a tap.
+ *
+ * Phase F: albums have two sides (music.ts splits them). With the room, side A
+ * plays through, then the arm goes back, the record is turned over and side B
+ * plays. A click on a track cues the arm to its band on the record.
+ *
+ * Phase G: the vinyl's own sound (music-sfx.ts, can be switched off), the lock
+ * screen and media keys (Media Session), OG image src/assets/music/music-og.jpg
+ * (from the update post's room shot).
+ */
+import { readdirSync, statSync } from 'node:fs';
+import { Image, getImage } from 'astro:assets';
+import Base from '@/layouts/Base.astro';
+import Icon from '@/components/Icon.astro';
+import { SITE } from '@/data/site';
+import { UI } from '@/data/ui';
+import { clock, getRecords, isoDuration } from '@/lib/music';
+import { breadcrumbs, playlist } from '@/lib/schema';
+import type { PlayerTrack } from '@/lib/music-player';
+import poster from '@/assets/music/room/poster.png';
+import og from '@/assets/music/music-og.jpg';
+
+// what the room downloads, for the Save-Data button (build time, from the project root)
+const roomMb = Math.max(
+  1,
+  Math.round(
+    readdirSync('src/assets/music/room')
+      .filter((f) => /\.(glb|hdr)$|^bake-.*\.webp$/.test(f))
+      .reduce((n, f) => n + statSync(`src/assets/music/room/${f}`).size, 0) / 1e6,
+  ),
+);
+
+const M = UI.music;
+const url = new URL('/music', SITE.url).href;
+const ogImage = new URL(og.src, SITE.url).href;
+const month = (d: Date) => d.toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+
+const records = await Promise.all(
+  (await getRecords()).map(async (r) => {
+    const d = r.entry.data;
+    const cover = await getImage({ src: d.cover, width: 800, format: 'webp' });
+    const tracks: PlayerTrack[] = r.tracks.map((t) => ({ ...t, record: r.slug, recordTitle: d.title, cover: cover.src }));
+    const one = r.tracks.length === 1 ? r.tracks[0] : undefined;
+    const meta = [
+      M.kinds[d.kind],
+      clock(r.duration),
+      one ? undefined : M.tracks.replace('{n}', String(r.tracks.length)),
+      one?.bpm ? M.bpm.replace('{n}', String(one.bpm)) : undefined,
+      one?.key,
+      month(d.date),
+    ].filter(Boolean);
+    return { r, d, tracks, meta };
+  }),
+);
+
+const jsonLd = [
+  breadcrumbs([
+    ['Home', new URL('/hub', SITE.url).href],
+    [M.title, url],
+  ]),
+  playlist({
+    name: `${M.title} · ${SITE.name}`,
+    url,
+    tracks: records.flatMap(({ r, d }) => r.tracks.map((t) => ({ name: t.title, duration: isoDuration(t.duration), date: d.date, url }))),
+  }),
+];
+---
+
+<Base title={M.title} description={M.description} jsonLd={jsonLd} image={ogImage}>
+  <section class="container music" data-music>
+    <h1>
+      <span class="marker" style="--marker: var(--c-purple)">{M.title}</span>
+    </h1>
+    <p class="music__intro">{M.intro}</p>
+
+    <div class="stage" data-stage data-state="poster">
+      <Image class="stage__poster" src={poster} widths={[800, 1200, 1600]} sizes="(min-width: 1200px) 1140px, 100vw" alt={M.room.alt} loading="eager" fetchpriority="high" />
+      <canvas class="stage__canvas" aria-hidden="true" data-stage-canvas></canvas>
+      <p class="stage__status meta" data-stage-status aria-live="polite"></p>
+      <button type="button" class="stage__load" data-stage-load hidden>
+        {M.room.load} <span class="meta">({M.room.size.replace('{mb}', String(roomMb))})</span>
+      </button>
+    </div>
+
+    <div class="music__grid">
+      <div class="deck" data-deck data-state="empty">
+        <div class="deck__art" aria-hidden="true">
+          <div class="deck__disc"><img class="deck__label" data-deck-label alt="" /></div>
+          <img class="deck__sleeve" data-deck-cover alt="" />
+        </div>
+        <p class="meta deck__kicker">{M.nowPlaying}</p>
+        <p class="deck__title" data-deck-title aria-live="polite">{M.nothing}</p>
+        <p class="meta deck__sub" data-deck-sub></p>
+        <div
+          class="wave"
+          data-wave
+          role="slider"
+          tabindex="-1"
+          aria-label={M.seek}
+          aria-valuemin="0"
+          aria-valuemax="0"
+          aria-valuenow="0"
+          aria-valuetext="0:00"
+          aria-disabled="true"
+        >
+          <canvas></canvas>
+        </div>
+        <div class="deck__time meta"><span data-time>0:00</span><span data-dur>0:00</span></div>
+        <div class="deck__controls">
+          <button type="button" class="deck__btn" data-prev aria-label={M.prev} disabled><Icon name="prev" size={22} /></button>
+          <button type="button" class="deck__btn deck__btn--play" data-toggle aria-label={M.play} disabled>
+            <span class="deck__play"><Icon name="play" size={28} /></span>
+            <span class="deck__pause"><Icon name="pause" size={28} /></span>
+          </button>
+          <button type="button" class="deck__btn" data-next aria-label={M.next} disabled><Icon name="next" size={22} /></button>
+        </div>
+        <label class="deck__volume" data-volume-row>
+          <span class="meta">{M.volume}</span>
+          <input type="range" min="0" max="100" step="1" value="100" data-volume />
+        </label>
+        <label class="deck__vinyl" data-vinyl hidden>
+          <input type="checkbox" data-vinyl-toggle checked />
+          <span class="meta">{M.vinyl}</span>
+        </label>
+        <p class="deck__error" data-deck-error role="alert" hidden>{M.error}</p>
+      </div>
+
+      <div class="crate">
+        <h2 class="crate__title">{M.records}</h2>
+        <ul class="records">
+          {
+            records.map(({ r, d, tracks, meta }, i) => (
+              <li class="rec" data-record={r.slug} data-tracks={JSON.stringify(tracks)} style={`--i: ${i}`}>
+                <button type="button" class="rec__sleeve" data-play-record aria-label={M.playRecord.replace('{t}', d.title)} aria-pressed="false">
+                  <span class="rec__disc" aria-hidden="true" />
+                  <Image class="rec__cover" src={d.cover} widths={[400, 800]} sizes="(min-width: 900px) 200px, 40vw" alt={d.title} loading={i < 2 ? 'eager' : 'lazy'} />
+                  <span class="rec__state" aria-hidden="true">
+                    <span class="rec__icon-play">
+                      <Icon name="play" size={26} />
+                    </span>
+                    <span class="rec__icon-pause">
+                      <Icon name="pause" size={26} />
+                    </span>
+                  </span>
+                </button>
+                <div class="rec__info">
+                  <h3 class="rec__title">{d.title}</h3>
+                  <p class="meta rec__meta">{meta.join(' · ')}</p>
+                  {r.tracks.length > 1 && (
+                    <div class="rec__tracks">
+                      {(['A', 'B'] as const).map((s) => {
+                        const list = r.tracks.map((t, j) => ({ t, j })).filter(({ t }) => t.side === s);
+                        const twoSides = r.tracks.some((t) => t.side === 'B');
+                        return (
+                          list.length > 0 && (
+                            <>
+                              {twoSides && <p class="meta rec__side">{M.side.replace('{s}', s)}</p>}
+                              <ol class="rec__list" start={list[0].j + 1}>
+                                {list.map(({ t, j }) => (
+                                  <li>
+                                    <button type="button" class="rec__track" data-play-track={j}>
+                                      <span>{t.title}</span>
+                                      <span class="meta">{clock(t.duration)}</span>
+                                    </button>
+                                  </li>
+                                ))}
+                              </ol>
+                            </>
+                          )
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </li>
+            ))
+          }
+        </ul>
+      </div>
+    </div>
+  </section>
+</Base>
+
+<script>
+  import { MusicPlayer, type PlayerTrack } from '@/lib/music-player';
+  import type { Needle, Room, RoomRecord } from '@/lib/music-room';
+  import { VinylSound } from '@/lib/music-sfx';
+  import { UI } from '@/data/ui';
+
+  const M = UI.music;
+  let player: MusicPlayer | null = null;
+  let room: Room | null = null;
+  let vinyl: VinylSound | null = null;
+
+  function webgl2() {
+    try {
+      return !!document.createElement('canvas').getContext('webgl2');
+    } catch {
+      return false;
+    }
+  }
+
+  interface Controls {
+    pick(slug: string): void;
+    toggle(): void;
+  }
+
+  /** The 3D room over the poster; the 2D player keeps working whatever happens here. */
+  async function startStage(stage: HTMLElement, p: MusicPlayer, records: RoomRecord[], ctl: Controls, sound: VinylSound) {
+    const canvas = stage.querySelector<HTMLCanvasElement>('[data-stage-canvas]')!;
+    const status = stage.querySelector<HTMLElement>('[data-stage-status]')!;
+    const load = stage.querySelector<HTMLButtonElement>('[data-stage-load]')!;
+    if (!webgl2()) return; // the poster stays
+    const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true;
+    if (saveData) {
+      load.hidden = false;
+      await new Promise((r) => load.addEventListener('click', r, { once: true }));
+      load.hidden = true;
+    }
+    stage.dataset.state = 'loading';
+    const say = (f: number) => (status.textContent = M.room.loading.replace('{p}', String(Math.round(f * 100))));
+    say(0);
+    try {
+      const { startRoom } = await import('@/lib/music-room');
+      const r = await startRoom(canvas, records, {
+        reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+        onProgress: say,
+        progress: () => needle(p),
+        onPick: (slug) => ctl.pick(slug),
+        onToggle: () => ctl.toggle(),
+        sound,
+      });
+      if (player !== p) return r.dispose(); // the page was left while it loaded
+      room = r;
+      // whatever the 2D player did meanwhile, the room takes over as it is
+      r.sync(p.current?.record ?? null, sideOf(p.current), !!p.current && (p.playing || p.time > 0), p.playing);
+      stage.dataset.state = 'ready';
+      status.textContent = '';
+      document.querySelector<HTMLElement>('[data-vinyl]')!.hidden = false;
+    } catch (e) {
+      console.error('[music] 3D room', e);
+      stage.dataset.state = 'failed';
+      status.textContent = M.room.failed;
+    }
+  }
+
+  const sideOf = (t: PlayerTrack | undefined) => (t?.side === 'B' ? 1 : 0);
+  /** Which track on which side, and how far in: where the tonearm belongs. */
+  function needle(p: MusicPlayer): Needle | null {
+    const t = p.current;
+    if (!t) return null;
+    const track = p.queue.filter((x) => x.side === t.side).indexOf(t);
+    return { slug: t.record, side: sideOf(t), track, frac: p.duration ? p.time / p.duration : 0 };
+  }
+
+  const clock = (s: number) => {
+    const t = Math.max(0, Math.floor(s));
+    return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+  };
+
+  function init() {
+    const root = document.querySelector<HTMLElement>('[data-music]');
+    if (!root) return;
+    const p = new MusicPlayer();
+    player = p;
+    const vs = new VinylSound();
+    vinyl = vs;
+    if (import.meta.env.DEV) (window as unknown as { musicVinyl: unknown }).musicVinyl = vs;
+    const $ = <T extends HTMLElement>(s: string) => root.querySelector<T>(s)!;
+    const deck = $('[data-deck]');
+    const cover = $<HTMLImageElement>('[data-deck-cover]');
+    const label = $<HTMLImageElement>('[data-deck-label]');
+    const title = $('[data-deck-title]');
+    const sub = $('[data-deck-sub]');
+    const wave = $('[data-wave]');
+    const canvas = wave.querySelector('canvas')!;
+    const time = $('[data-time]');
+    const dur = $('[data-dur]');
+    const toggle = $<HTMLButtonElement>('[data-toggle]');
+    const prev = $<HTMLButtonElement>('[data-prev]');
+    const next = $<HTMLButtonElement>('[data-next]');
+    const error = $('[data-deck-error]');
+    const vinylToggle = $<HTMLInputElement>('[data-vinyl-toggle]');
+    const stageStatus = root.querySelector<HTMLElement>('[data-stage-status]');
+    vinylToggle.checked = vs.enabled;
+    vinylToggle.addEventListener('change', () => vs.setEnabled(vinylToggle.checked));
+    // volume: the music and the crackle together; iOS only listens to its own buttons
+    const volume = $<HTMLInputElement>('[data-volume]');
+    const showVolume = () => {
+      volume.value = String(Math.round(p.volume * 100));
+      volume.style.setProperty('--fill', `${volume.value}%`);
+      volume.setAttribute('aria-valuetext', `${volume.value}%`);
+    };
+    if (p.volumeWorks) {
+      showVolume();
+      vs.setVolume(p.volume);
+      volume.addEventListener('input', () => {
+        p.volume = Number(volume.value) / 100;
+        vs.setVolume(p.volume);
+        showVolume();
+      });
+    } else $('[data-volume-row]').hidden = true;
+    /** The record is turned over: say so (screen readers too), it takes a few seconds. */
+    async function turnOver(t: PlayerTrack) {
+      if (stageStatus) stageStatus.textContent = M.room.flipping.replace('{s}', t.side);
+      try {
+        await room!.select(t.record, sideOf(t));
+      } finally {
+        if (stageStatus) stageStatus.textContent = '';
+      }
+    }
+    const recs = [...root.querySelectorAll<HTMLElement>('[data-record]')];
+    const queues = new Map(recs.map((li) => [li.dataset.record!, JSON.parse(li.dataset.tracks!) as PlayerTrack[]]));
+
+    // ---- the waveform -------------------------------------------------------
+    const css = getComputedStyle(document.documentElement);
+    const ink = css.getPropertyValue('--ink').trim() || '#111';
+    const rest = css.getPropertyValue('--muted').trim() || '#5a5a5a';
+    let raf = 0;
+    function draw() {
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      const dpr = Math.min(2, devicePixelRatio || 1);
+      if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+      }
+      const g = canvas.getContext('2d')!;
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      g.clearRect(0, 0, w, h);
+      const t = p.current;
+      const peaks = t?.peaks ?? [];
+      const bars = Math.max(1, Math.floor(w / 4));
+      const at = p.duration ? p.time / p.duration : 0;
+      for (let i = 0; i < bars; i++) {
+        let v = 6;
+        if (peaks.length) {
+          const a = Math.floor((i / bars) * peaks.length);
+          const b = Math.max(a + 1, Math.floor(((i + 1) / bars) * peaks.length));
+          v = 0;
+          for (let j = a; j < b; j++) v = Math.max(v, peaks[j]);
+        }
+        const bh = Math.max(2, (v / 100) * (h - 4));
+        const played = i / bars < at;
+        g.fillStyle = played ? ink : rest;
+        g.globalAlpha = !t ? 0.35 : played ? 1 : 0.45;
+        g.fillRect(i * 4, (h - bh) / 2, 2.5, bh);
+      }
+      g.globalAlpha = 1;
+    }
+    function loop() {
+      draw();
+      raf = p.playing ? requestAnimationFrame(loop) : 0;
+    }
+    new ResizeObserver(draw).observe(canvas);
+
+    // ---- player → page -------------------------------------------------------
+    p.addEventListener('track', () => {
+      const t = p.current;
+      error.hidden = true;
+      deck.dataset.state = t ? 'loaded' : 'empty';
+      if (t) {
+        cover.src = label.src = t.cover;
+        title.textContent = t.title;
+        const q = p.queue;
+        const side = q.some((x) => x.side === 'B') ? ` · ${M.side.replace('{s}', t.side)}` : '';
+        const bits = [q.length > 1 ? `${t.recordTitle}${side} · ${p.index + 1}/${q.length}` : undefined, t.bpm ? M.bpm.replace('{n}', String(t.bpm)) : undefined, t.key];
+        sub.textContent = bits.filter(Boolean).join(' · ');
+      } else {
+        title.textContent = M.nothing;
+        sub.textContent = '';
+      }
+      for (const b of [toggle, prev, next]) b.disabled = !t;
+      next.disabled = !t || p.index >= p.queue.length - 1;
+      wave.tabIndex = t ? 0 : -1;
+      wave.setAttribute('aria-disabled', String(!t));
+      for (const li of recs) {
+        const on = li.dataset.record === t?.record;
+        li.classList.toggle('is-current', on);
+        li.querySelectorAll<HTMLButtonElement>('[data-play-track]').forEach((b) => b.toggleAttribute('aria-current', on && Number(b.dataset.playTrack) === p.index));
+      }
+    });
+    p.addEventListener('state', () => {
+      const on = p.playing;
+      if (p.current) deck.dataset.state = on ? 'playing' : 'loaded';
+      toggle.setAttribute('aria-label', on ? M.pause : M.play);
+      for (const li of recs) li.querySelector('[data-play-record]')!.setAttribute('aria-pressed', String(on && li.dataset.record === p.current?.record));
+      if (on && !raf) loop();
+      else draw();
+    });
+    p.addEventListener('time', () => {
+      const d = p.duration;
+      time.textContent = clock(p.time);
+      dur.textContent = clock(d);
+      wave.setAttribute('aria-valuemax', String(Math.round(d)));
+      wave.setAttribute('aria-valuenow', String(Math.round(p.time)));
+      wave.setAttribute('aria-valuetext', `${clock(p.time)} / ${clock(d)}`);
+      if (!raf) draw();
+    });
+    p.addEventListener('error', () => {
+      error.hidden = false;
+    });
+
+    // ---- page → player -------------------------------------------------------
+    // Without the room a click plays at once. With it, the record is taken from
+    // the ledge and put on, the needle goes down, and only then the sound starts,
+    // with the platter's spin-up in its pitch (and the run-down when it stops).
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    let chain = Promise.resolve();
+    let latest = 0;
+    let busy = false;
+    /** One movement at a time; clicks while one runs: only the last one counts. */
+    function run(task: () => Promise<void>) {
+      const id = ++latest;
+      chain = chain
+        .then(async () => {
+          if (id !== latest) return;
+          busy = true;
+          try {
+            await task();
+          } finally {
+            busy = false;
+          }
+        })
+        .catch((e) => console.error('[music]', e));
+    }
+    /** `atSpeed`: the platter is still turning (the needle was only lifted), so no spin-up. */
+    async function soundOn(atSpeed = false) {
+      room?.setPlaying(true);
+      p.audio.playbackRate = atSpeed || reduced.matches ? 1 : 0.45;
+      // play() only settles once the sound runs; a slow network must not hold up the queue
+      await Promise.race([p.play(), new Promise((r) => setTimeout(r, 4000))]);
+      if (!p.playing) {
+        room?.setPlaying(false);
+        p.audio.playbackRate = 1;
+        return;
+      }
+      await p.ramp(1, reduced.matches ? 0 : 900);
+    }
+    async function soundOff() {
+      room?.setPlaying(false);
+      if (!p.playing) return;
+      await p.ramp(0.25, reduced.matches ? 0 : 850);
+      p.pause();
+      p.audio.playbackRate = 1;
+    }
+    function playRecord(slug: string, index = 0) {
+      const queue = queues.get(slug)!;
+      if (!room) return p.load(queue, index);
+      vs.unlock();
+      if (!p.current) {
+        p.load(queue, index, false);
+        p.unlock(); // still inside the click: iOS wants that before play() comes later
+      }
+      run(async () => {
+        if (p.current?.record !== slug) await soundOff();
+        await room!.lift();
+        if (p.current?.record !== slug || p.index !== index) p.load(queue, index, false);
+        await room!.select(slug, sideOf(queue[index]));
+        await room!.drop();
+        await soundOn();
+      });
+    }
+    /**
+     * To another track of the record on the platter: the needle comes up (silence,
+     * the platter keeps turning), the arm swings to the band, the needle goes down.
+     * On the other side the record is turned over first. `play` false: only moves.
+     */
+    let aim: number | null = null; // where a cue still on its way goes: next, next counts twice
+    function cue(i: number, play = true) {
+      const t = p.queue[i];
+      if (!t || !room) return;
+      vs.unlock();
+      aim = i;
+      const to = () => (i === p.index ? p.seek(0) : p.go(i, false));
+      run(async () => {
+        try {
+          const sameSide = p.current?.side === t.side;
+          if (!play) {
+            to();
+            if (!sameSide) await turnOver(t);
+            return;
+          }
+          const spinning = p.playing;
+          if (!sameSide) await soundOff();
+          else if (spinning) p.pause();
+          await room!.lift();
+          to();
+          if (!sameSide) await turnOver(t);
+          await room!.drop();
+          await soundOn(sameSide && spinning);
+        } finally {
+          if (aim === i) aim = null;
+        }
+      });
+    }
+    function togglePlay() {
+      if (!room) return p.toggle();
+      vs.unlock();
+      run(async () => {
+        if (p.playing) {
+          await soundOff();
+          await room!.lift();
+        } else if (p.current) {
+          await room!.select(p.current.record, sideOf(p.current));
+          await room!.drop();
+          await soundOn();
+        }
+      });
+    }
+    const ctl: Controls = {
+      pick: (slug) => (p.current?.record === slug ? togglePlay() : playRecord(slug)),
+      toggle: togglePlay,
+    };
+    // only the turntable stops between the sides; the 2D player plays straight on
+    p.holdAt = (a, b) => !!room && p.queue[a]?.side !== p.queue[b]?.side;
+    p.addEventListener('side', () =>
+      run(async () => {
+        room?.setPlaying(false);
+        p.audio.playbackRate = 1;
+        const t = p.current;
+        if (!room || !t) return void p.play();
+        await turnOver(t);
+        await room.drop();
+        await soundOn();
+      }),
+    );
+    p.addEventListener('end', () =>
+      run(async () => {
+        room?.setPlaying(false);
+        await room?.park();
+      }),
+    );
+    // paused from outside (media keys, headphones out): the platter runs down too
+    p.addEventListener('state', () => {
+      if (!busy) room?.setPlaying(p.playing);
+    });
+    p.addEventListener('time', () => room?.nudge());
+
+    root.addEventListener('click', (e) => {
+      const el = e.target as HTMLElement;
+      const li = el.closest<HTMLElement>('[data-record]');
+      if (!li) return;
+      const slug = li.dataset.record!;
+      const track = el.closest<HTMLElement>('[data-play-track]');
+      if (track) {
+        const i = Number(track.dataset.playTrack);
+        if (p.current?.record === slug && room) cue(i);
+        else playRecord(slug, i);
+      } else if (el.closest('[data-play-record]')) ctl.pick(slug);
+    });
+    toggle.addEventListener('click', togglePlay);
+    prev.addEventListener('click', () => {
+      if (!room) return p.prev();
+      const at = aim ?? p.index;
+      cue(aim === null && p.time > 3 ? at : Math.max(0, at - 1), p.playing || busy);
+    });
+    next.addEventListener('click', () => {
+      if (!room) return p.next();
+      const at = aim ?? p.index;
+      if (at < p.queue.length - 1) cue(at + 1, p.playing || busy);
+    });
+
+    // Seeking: drag on the waveform, or the arrow keys
+    const seekTo = (e: PointerEvent) => {
+      const r = wave.getBoundingClientRect();
+      p.seek(((e.clientX - r.left) / r.width) * p.duration);
+    };
+    wave.addEventListener('pointerdown', (e) => {
+      if (!p.current) return;
+      wave.setPointerCapture(e.pointerId);
+      seekTo(e);
+    });
+    wave.addEventListener('pointermove', (e) => {
+      if (wave.hasPointerCapture(e.pointerId)) seekTo(e);
+    });
+    wave.addEventListener('keydown', (e) => {
+      if (!p.current) return;
+      const step = { ArrowLeft: -5, ArrowDown: -5, ArrowRight: 5, ArrowUp: 5, PageDown: -15, PageUp: 15 }[e.key];
+      if (step) p.seek(p.time + step);
+      else if (e.key === 'Home') p.seek(0);
+      else if (e.key === 'End') p.seek(p.duration);
+      else if (e.key === ' ' || e.key === 'Enter') p.toggle();
+      else return;
+      e.preventDefault();
+    });
+    draw();
+
+    const stage = root.querySelector<HTMLElement>('[data-stage]');
+    const roomRecords = recs.map((li) => {
+      const q = queues.get(li.dataset.record!)!;
+      return { slug: li.dataset.record!, cover: q[0].cover, sides: (['A', 'B'] as const).map((s) => q.filter((t) => t.side === s).map((t) => t.duration)) };
+    });
+    if (stage) void startStage(stage, p, roomRecords, ctl, vs);
+
+    // ---- lock screen, headphones, media keys ---------------------------------
+    if ('mediaSession' in navigator) {
+      const ms = navigator.mediaSession;
+      p.addEventListener('track', () => {
+        const t = p.current;
+        ms.metadata = t
+          ? new MediaMetadata({ title: t.title, artist: M.artist, album: t.recordTitle, artwork: [{ src: new URL(t.cover, location.href).href, sizes: '800x800', type: 'image/webp' }] })
+          : null;
+      });
+      p.addEventListener('state', () => (ms.playbackState = p.current ? (p.playing ? 'playing' : 'paused') : 'none'));
+      let lastPos = 0;
+      p.addEventListener('time', () => {
+        const now = performance.now();
+        if (now - lastPos < 1000 || !p.duration) return;
+        lastPos = now;
+        try {
+          ms.setPositionState({ duration: p.duration, position: Math.min(p.time, p.duration), playbackRate: 1 });
+        } catch {
+          // a duration the browser does not like yet (metadata still loading)
+        }
+      });
+      const on = (action: MediaSessionAction, fn: MediaSessionActionHandler) => {
+        try {
+          ms.setActionHandler(action, fn);
+        } catch {
+          // this browser does not know the action
+        }
+      };
+      on('play', () => !p.playing && togglePlay());
+      on('pause', () => p.playing && togglePlay());
+      on('previoustrack', () => prev.click());
+      on('nexttrack', () => next.click());
+      on('seekto', (d) => d.seekTime != null && p.seek(d.seekTime));
+    }
+  }
+
+  document.addEventListener('astro:page-load', init);
+  document.addEventListener('astro:before-swap', () => {
+    player?.stop();
+    player = null;
+    vinyl?.dispose();
+    vinyl = null;
+    room?.dispose();
+    room = null;
+  });
+</script>
+
+<style>
+  .music__intro {
+    max-width: 60ch;
+    margin: var(--space-2) 0 var(--space-5);
+    font-size: var(--text-lg);
+  }
+
+  /* ---- the 3D room ------------------------------------------------------------ */
+  .stage {
+    position: relative;
+    aspect-ratio: 16 / 10;
+    margin-bottom: var(--space-5);
+    overflow: hidden;
+    background: #0d0c0b;
+    border: var(--line) solid var(--ink);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-lg);
+  }
+
+  @media (max-width: 639px) {
+    .stage {
+      aspect-ratio: 4 / 5;
+    }
+  }
+
+  .stage__poster,
+  .stage__canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  .stage__poster {
+    object-fit: cover;
+    /* the room's own camera frames the setup on narrow screens; the poster leans the same way */
+    object-position: 55% 60%;
+  }
+
+  .stage__canvas {
+    opacity: 0;
+    transition: opacity 0.6s ease;
+    /* AgX "Medium High Contrast", as the Blender renders (three.js only has plain AgX) */
+    filter: contrast(1.14) saturate(1.06);
+  }
+
+  .stage[data-state='ready'] .stage__canvas {
+    opacity: 1;
+  }
+
+  .stage__status:empty {
+    display: none;
+  }
+
+  .stage__status,
+  .stage__load {
+    position: absolute;
+    left: var(--space-3);
+    bottom: var(--space-3);
+    margin: 0;
+    padding: var(--space-1) var(--space-3);
+    color: #f3efe8;
+    background: rgb(0 0 0 / 0.6);
+    border-radius: 999px;
+    backdrop-filter: blur(6px);
+  }
+
+  .stage__load {
+    border: 1px solid rgb(255 255 255 / 0.35);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .stage__load .meta {
+    color: inherit;
+    opacity: 0.75;
+  }
+
+  .stage__load:focus-visible {
+    outline: 3px solid var(--c-purple);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .stage__canvas {
+      transition: none;
+    }
+  }
+
+  .music__grid {
+    display: grid;
+    gap: var(--space-5);
+    align-items: start;
+  }
+
+  @media (min-width: 900px) {
+    .music__grid {
+      grid-template-columns: minmax(320px, 400px) 1fr;
+    }
+
+    .deck {
+      position: sticky;
+      top: var(--space-5);
+    }
+  }
+
+  /* ---- the deck (now playing) ---------------------------------------------- */
+  .deck {
+    display: grid;
+    gap: var(--space-2);
+    padding: var(--space-4);
+    background: var(--surface);
+    border: var(--line) solid var(--ink);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-lg);
+  }
+
+  .deck__art {
+    position: relative;
+    width: 60%;
+    aspect-ratio: 1;
+    margin-bottom: var(--space-3);
+  }
+
+  .deck__sleeve,
+  .deck__disc {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border-radius: 4px;
+  }
+
+  .deck__sleeve {
+    z-index: 1;
+    object-fit: cover;
+    background: var(--c-grey);
+    border: var(--line) solid var(--ink);
+    box-shadow: var(--shadow);
+  }
+
+  .deck[data-state='empty'] .deck__sleeve {
+    background:
+      repeating-linear-gradient(45deg, transparent 0 10px, rgb(0 0 0 / 0.05) 10px 20px),
+      var(--c-grey);
+  }
+
+  /* The record: grooves, a shine, the cover as label; it slides out when loaded */
+  .deck__disc {
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background:
+      conic-gradient(from 30deg, transparent 0 40deg, rgb(255 255 255 / 0.14) 55deg, transparent 75deg 220deg, rgb(255 255 255 / 0.1) 235deg, transparent 255deg),
+      repeating-radial-gradient(circle, #151515 0 1.5px, #1f1f1f 1.5px 3px),
+      #111;
+    border: var(--line) solid var(--ink);
+    transition: transform var(--t-slow) var(--ease-out);
+  }
+
+  .deck:not([data-state='empty']) .deck__disc {
+    transform: translateX(60%);
+  }
+
+  .deck__label {
+    width: 36%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 2px solid #000;
+    animation: spin 1.8s linear infinite paused;
+  }
+
+  .deck[data-state='empty'] .deck__label {
+    visibility: hidden;
+  }
+
+  /* 33⅓ rpm = one turn in 1.8 s; the label shows the turning */
+  .deck[data-state='playing'] .deck__label {
+    animation-play-state: running;
+  }
+
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  .deck__kicker {
+    margin: 0;
+  }
+
+  .deck__title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: var(--text-xl);
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+  }
+
+  .deck[data-state='empty'] .deck__title {
+    font-family: var(--font-body);
+    font-size: var(--text-base);
+    color: var(--muted);
+  }
+
+  .deck__sub {
+    min-height: 1.2em;
+    margin: 0;
+  }
+
+  .wave {
+    height: 64px;
+    margin-top: var(--space-2);
+    cursor: pointer;
+    touch-action: none;
+    border-radius: var(--radius);
+  }
+
+  .wave[aria-disabled='true'] {
+    cursor: default;
+  }
+
+  .wave:focus-visible {
+    outline: 3px solid var(--c-blue);
+    outline-offset: 4px;
+  }
+
+  .wave canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .deck__time {
+    display: flex;
+    justify-content: space-between;
+  }
+
+  .deck__controls {
+    display: flex;
+    gap: var(--space-3);
+    justify-content: center;
+    align-items: center;
+    margin-top: var(--space-2);
+  }
+
+  .deck__btn {
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    padding: 0;
+    color: var(--ink);
+    background: var(--surface);
+    border: var(--line) solid var(--ink);
+    border-radius: 50%;
+    box-shadow: var(--shadow);
+    cursor: pointer;
+    transition:
+      transform var(--t-fast) var(--ease-pop),
+      box-shadow var(--t-fast) var(--ease-pop);
+  }
+
+  .deck__btn--play {
+    width: 64px;
+    height: 64px;
+    background: var(--c-purple);
+  }
+
+  .deck__btn :global(svg path) {
+    fill: currentColor;
+  }
+
+  .deck__btn:not(:disabled):hover {
+    transform: translate(-2px, -2px);
+    box-shadow: var(--shadow-lg);
+  }
+
+  .deck__btn:not(:disabled):active {
+    transform: translate(2px, 2px);
+    box-shadow: 2px 2px 0 var(--ink);
+  }
+
+  .deck__btn:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+
+  .deck__pause,
+  .deck[data-state='playing'] .deck__play {
+    display: none;
+  }
+
+  .deck[data-state='playing'] .deck__pause {
+    display: block;
+  }
+
+  .deck__play,
+  .deck__pause {
+    line-height: 0;
+  }
+
+  .deck__volume {
+    display: flex;
+    gap: var(--space-3);
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .deck__volume[hidden] {
+    display: none;
+  }
+
+  .deck__volume input {
+    --fill: 100%;
+    flex: 1;
+    min-width: 0;
+    height: 44px;
+    margin: 0;
+    background: transparent;
+    cursor: pointer;
+    appearance: none;
+  }
+
+  .deck__volume input::-webkit-slider-runnable-track {
+    height: 10px;
+    background: linear-gradient(to right, var(--c-purple) var(--fill), var(--surface) var(--fill));
+    border: var(--line) solid var(--ink);
+    border-radius: 999px;
+  }
+
+  .deck__volume input::-moz-range-track {
+    height: 10px;
+    background: linear-gradient(to right, var(--c-purple) var(--fill), var(--surface) var(--fill));
+    border: var(--line) solid var(--ink);
+    border-radius: 999px;
+  }
+
+  .deck__volume input::-webkit-slider-thumb {
+    width: 22px;
+    height: 22px;
+    margin-top: -6px; /* centred on the 10px track */
+    background: var(--surface);
+    border: var(--line) solid var(--ink);
+    border-radius: 50%;
+    box-shadow: 2px 2px 0 var(--ink);
+    appearance: none;
+  }
+
+  .deck__volume input::-moz-range-thumb {
+    width: 22px;
+    height: 22px;
+    background: var(--surface);
+    border: var(--line) solid var(--ink);
+    border-radius: 50%;
+    box-shadow: 2px 2px 0 var(--ink);
+  }
+
+  .deck__volume input:focus-visible {
+    outline: 3px solid var(--c-blue);
+    outline-offset: 2px;
+  }
+
+  .deck__vinyl {
+    display: flex;
+    gap: var(--space-2);
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    cursor: pointer;
+  }
+
+  .deck__vinyl[hidden] {
+    display: none;
+  }
+
+  .deck__vinyl input {
+    width: 20px;
+    height: 20px;
+    accent-color: var(--c-purple);
+  }
+
+  .deck__vinyl input:focus-visible {
+    outline: 3px solid var(--c-blue);
+    outline-offset: 2px;
+  }
+
+  .deck__error {
+    margin: 0;
+    padding: var(--space-2) var(--space-3);
+    background: var(--c-orange);
+    border: var(--line) solid var(--ink);
+    border-radius: var(--radius);
+  }
+
+  /* ---- the records ------------------------------------------------------- */
+  .crate__title {
+    margin-bottom: var(--space-3);
+    font-size: var(--text-xl);
+  }
+
+  .records {
+    display: grid;
+    gap: var(--space-4);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .rec {
+    display: grid;
+    grid-template-columns: minmax(110px, 40%) 1fr;
+    gap: var(--space-3);
+    align-items: center;
+    padding: var(--space-3);
+    background: var(--surface);
+    border: var(--line) solid var(--ink);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow);
+    animation: rec-in var(--t-slow) var(--ease-out) both;
+    animation-delay: calc(var(--i) * 40ms);
+  }
+
+  @media (min-width: 640px) {
+    .rec {
+      grid-template-columns: 200px 1fr;
+      gap: var(--space-4);
+    }
+  }
+
+  .rec.is-current {
+    background: color-mix(in srgb, var(--c-purple) 18%, var(--surface));
+  }
+
+  @keyframes rec-in {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+
+  .rec__sleeve {
+    position: relative;
+    display: block;
+    width: 100%;
+    aspect-ratio: 1;
+    padding: 0;
+    background: none;
+    border: 0;
+    cursor: pointer;
+  }
+
+  .rec__sleeve:focus-visible {
+    outline: 3px solid var(--c-blue);
+    outline-offset: 4px;
+    border-radius: 4px;
+  }
+
+  .rec__cover {
+    position: relative;
+    z-index: 1;
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border: var(--line) solid var(--ink);
+    border-radius: 4px;
+  }
+
+  /* The record peeks out of the sleeve on hover and while it plays */
+  .rec__disc {
+    position: absolute;
+    inset: 4%;
+    border-radius: 50%;
+    background:
+      repeating-radial-gradient(circle, #151515 0 1.5px, #1f1f1f 1.5px 3px),
+      #111;
+    transition: transform var(--t-base) var(--ease-pop);
+  }
+
+  .rec__sleeve:hover .rec__disc,
+  .rec__sleeve:focus-visible .rec__disc,
+  .rec.is-current .rec__disc {
+    transform: translateX(14%);
+  }
+
+  .rec__state {
+    position: absolute;
+    z-index: 2;
+    right: 8px;
+    bottom: 8px;
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    color: var(--ink);
+    background: var(--c-purple);
+    border: var(--line) solid var(--ink);
+    border-radius: 50%;
+    box-shadow: var(--shadow);
+    transition: transform var(--t-fast) var(--ease-pop);
+  }
+
+  .rec__state :global(svg path) {
+    fill: currentColor;
+  }
+
+  .rec__sleeve:hover .rec__state {
+    transform: scale(1.08);
+  }
+
+  .rec__icon-play,
+  .rec__icon-pause {
+    line-height: 0;
+  }
+
+  .rec__icon-pause,
+  .rec__sleeve[aria-pressed='true'] .rec__icon-play {
+    display: none;
+  }
+
+  .rec__sleeve[aria-pressed='true'] .rec__icon-pause {
+    display: block;
+  }
+
+  .rec__title {
+    margin: 0 0 var(--space-1);
+    font-size: var(--text-xl);
+    overflow-wrap: anywhere;
+  }
+
+  .rec__meta {
+    margin: 0;
+  }
+
+  .rec__tracks {
+    margin: var(--space-3) 0 0;
+    counter-reset: track;
+  }
+
+  .rec__list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .rec__side {
+    margin: var(--space-2) 0 var(--space-1);
+    padding-left: var(--space-2);
+  }
+
+  .rec__side:first-child {
+    margin-top: 0;
+  }
+
+  .rec__track {
+    display: flex;
+    gap: var(--space-2);
+    justify-content: space-between;
+    width: 100%;
+    min-height: 44px;
+    padding: var(--space-1) var(--space-2);
+    font: inherit;
+    text-align: left;
+    color: inherit;
+    background: none;
+    border: 0;
+    border-radius: var(--radius);
+    cursor: pointer;
+  }
+
+  .rec__track::before {
+    counter-increment: track;
+    content: counter(track) '.';
+    font-family: var(--font-mono);
+    color: var(--muted);
+  }
+
+  .rec__track > span:first-child {
+    flex: 1;
+  }
+
+  .rec__track:hover,
+  .rec__track[aria-current] {
+    background: var(--c-grey);
+  }
+
+  .rec__track:focus-visible {
+    outline: 3px solid var(--c-blue);
+    outline-offset: 1px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .rec,
+    .deck__label {
+      animation: none;
+    }
+
+    .deck__disc,
+    .rec__disc {
+      transition: none;
+    }
+  }
+</style>
