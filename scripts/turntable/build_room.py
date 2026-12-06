@@ -36,8 +36,26 @@ TT_AT = Vector((-0.25, SB["y"] - 0.005, SB["top"]))
 LEDGE = dict(x=0.0, w=1.5, d=0.09, z=1.10, t=0.02)
 SLEEVE = 0.314
 SLEEVE_T = 0.0036
-RECORDS = ["beat01", "beat02", "beat03"]
-WIN = dict(y=-0.55, z=1.35, w=1.1, h=1.5)  # the window in the left wall  # left to right on the ledge
+WIN = dict(y=-0.55, z=1.35, w=1.1, h=1.5)  # the window in the left wall
+
+
+def records_newest_first():
+    """The slugs of src/content/records/*.md (no drafts), newest first, as /music sorts them:
+    the page fills the sleeves left to right in this order, so the poster has to match."""
+    base = r"F:/MAINHUB/src/content/records"
+    out = []
+    for f in sorted(os.listdir(base)):
+        if not f.endswith(".md"):
+            continue
+        text = open(os.path.join(base, f), encoding="utf8").read().split("---")[1]
+        fields = dict(line.split(":", 1) for line in text.splitlines() if line and not line.startswith(" ") and ":" in line)
+        if fields.get("draft", "").split("#")[0].strip() == "true":
+            continue
+        out.append((fields["date"].split("#")[0].strip(), f[:-3]))
+    return [slug for _, slug in sorted(out, key=lambda x: x[0], reverse=True)]
+
+
+RECORDS = records_newest_first()  # left to right on the ledge; more than 4 would overlap
 
 
 def sock(socks, name, kind="RGBA"):

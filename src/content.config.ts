@@ -92,7 +92,7 @@ const records = defineCollection({
   schema: ({ image }) =>
     z.object({
       title: z.string().min(1),
-      kind: z.enum(['single', 'ep', 'album']).default('single'),
+      kind: z.enum(['single', 'ep', 'album', 'soundtrack']).default('single'),
       date: z.coerce.date(),
       cover: image(),
       /** Optional link to the project page about it. */

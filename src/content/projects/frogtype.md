@@ -19,6 +19,9 @@ links:
   - type: youtube
     url: https://www.youtube.com/watch?v=4DwKcyjGGSg
     label: "Video: made in 7 days"
+  - type: other
+    url: https://www.jxsi.ch/music
+    label: Listen to the soundtrack
 ---
 
 ## What it is

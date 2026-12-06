@@ -18,6 +18,7 @@
  */
 import { readdirSync, statSync } from 'node:fs';
 import { Image, getImage } from 'astro:assets';
+import { getEntry } from 'astro:content';
 import Base from '@/layouts/Base.astro';
 import Icon from '@/components/Icon.astro';
 import { SITE } from '@/data/site';
@@ -57,7 +58,8 @@ const records = await Promise.all(
       one?.key,
       month(d.date),
     ].filter(Boolean);
-    return { r, d, tracks, meta };
+    const project = d.project ? await getEntry(d.project) : undefined;
+    return { r, d, tracks, meta, project };
   }),
 );
 
@@ -137,7 +139,7 @@ const jsonLd = [
         <h2 class="crate__title">{M.records}</h2>
         <ul class="records">
           {
-            records.map(({ r, d, tracks, meta }, i) => (
+            records.map(({ r, d, tracks, meta, project }, i) => (
               <li class="rec" data-record={r.slug} data-tracks={JSON.stringify(tracks)} style={`--i: ${i}`}>
                 <button type="button" class="rec__sleeve" data-play-record aria-label={M.playRecord.replace('{t}', d.title)} aria-pressed="false">
                   <span class="rec__disc" aria-hidden="true" />
@@ -154,6 +156,11 @@ const jsonLd = [
                 <div class="rec__info">
                   <h3 class="rec__title">{d.title}</h3>
                   <p class="meta rec__meta">{meta.join(' · ')}</p>
+                  {project && (
+                    <a class="meta rec__project" href={`/projects/${project.id}`}>
+                      {M.fromProject.replace('{t}', project.data.title)}
+                    </a>
+                  )}
                   {r.tracks.length > 1 && (
                     <div class="rec__tracks">
                       {(['A', 'B'] as const).map((s) => {
@@ -1182,6 +1189,18 @@ const jsonLd = [
 
   .rec__meta {
     margin: 0;
+  }
+
+  .rec__project {
+    display: inline-block;
+    margin-top: var(--space-1);
+    padding-block: var(--space-1);
+    color: inherit;
+    text-underline-offset: 0.2em;
+  }
+
+  .rec__project:hover {
+    color: var(--c-purple);
   }
 
   .rec__tracks {
