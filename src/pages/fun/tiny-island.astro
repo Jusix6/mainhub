@@ -3344,6 +3344,9 @@ const speeds = [
     inset: 0;
     z-index: 12;
     display: grid;
+    /* one row as tall as the game: without it the row grows with the card and
+       max-height below never bites, so the buttons fall off a short window */
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     place-items: center;
     padding: 12px;
     background: rgb(40 25 10 / 0.5);
@@ -3355,7 +3358,7 @@ const speeds = [
 
   .ti__editor-card {
     display: grid;
-    grid-template-rows: auto 1fr auto;
+    grid-template-rows: auto minmax(0, 1fr) auto;
     width: min(760px, 100%);
     max-height: calc(100% - 8px);
     background:
