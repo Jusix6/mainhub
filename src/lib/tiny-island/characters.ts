@@ -8,7 +8,8 @@
  * Every placed template is kept in this browser ("My Characters",
  * localStorage `jxsi_tiny_island_chars`) and can be placed again in any world.
  */
-import { HAIR_STYLES, HAIRS, HATS, PLAYABLE, POWERS, SKINS, STATS, TRAITS, type Human, type Look, type People, type Power, type Stats, type Trait } from './agents';
+import { livingRealms, WANDERER } from './realms';
+import { HAIR_STYLES, HAIRS, HATS, POWERS, SKINS, STATS, TRAITS, type Human, type Look, type People, type Power, type Stats, type Trait } from './agents';
 import { JOBS, type Job } from './jobs';
 import type { Sim } from './sim';
 import { refOf } from './social';
@@ -76,7 +77,8 @@ export function randomTemplate(): Template {
     name: '',
     female,
     age: 20 + Math.floor(Math.random() * 15),
-    people: pick(PLAYABLE),
+    // Update 5: a new figure is a wanderer unless the editor puts them into a living realm
+    people: WANDERER,
     likes: female ? 'men' : 'women',
     skin: pick(SKINS),
     hair: pick(HAIRS),
@@ -95,7 +97,8 @@ export function cleanTemplate(t: Template): Template {
     traits: t.traits.filter((x) => (TRAITS as readonly string[]).includes(x)),
     powers: t.powers.filter((x) => (POWERS as readonly string[]).includes(x)),
     job: t.job === 'auto' || (JOBS as readonly string[]).includes(t.job) ? t.job : 'auto',
-    people: (PLAYABLE as readonly string[]).includes(t.people) ? t.people : 'coast',
+    // Realms belong to one island: one that is not alive here makes them a wanderer
+    people: livingRealms().some((r) => r.id === t.people) ? t.people : WANDERER,
   };
 }
 

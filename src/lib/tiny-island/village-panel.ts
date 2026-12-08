@@ -7,6 +7,7 @@
  * times a second by panels.ts.
  */
 import { stage, type People } from './agents';
+import { colorOf } from './realms';
 import { festiveAt, worksIn, type Work } from './culture';
 import { COSTS, nextInvention, techOf } from './inventions';
 import { kingOf, loyaltyOf } from './kingdoms';
@@ -21,6 +22,8 @@ export type Forms = [string, string];
 export const plural = (forms: Forms, n: number) => (n === 1 ? forms[0] : forms[1]).replace('{n}', String(n));
 
 export interface VillageStrings {
+  /** Update 5: "Known for: {t}". */
+  traditions: string;
   people: string;
   founded: string;
   ruins: string;
@@ -81,6 +84,8 @@ export interface VillageCtx {
   S: VillageStrings;
   esc: (s: string) => string;
   peoples: Record<People, string>;
+  /** Update 5: names of the traditions. */
+  traditions?: Record<string, string>;
   tiers: Record<string, string>;
   jobs: Record<string, string>;
   buildings: Record<string, string>;
@@ -110,7 +115,9 @@ export function villageHtml(c: VillageCtx, v: Village): string {
       <h2 class="ti-p__name">${capital ? '♛ ' : ''}${esc(v.name)}</h2>
       <button type="button" class="ti-p__close" data-p-close aria-label="×">×</button>
     </header>
-    <p class="ti-p__meta"><span class="ti-p__dot ti-dot--${v.people}"></span>${esc(S.people.replace('{p}', c.peoples[v.people]))} · ${esc(c.tiers[v.tier ?? 'village'])} · ${esc(S.founded.replace('{n}', String(v.founded)))}</p>`;
+    <p class="ti-p__meta"><span class="ti-p__dot" style="background:${colorOf(v.people).cloth}"></span>${esc(S.people.replace('{p}', c.peoples[v.people]))} · ${esc(c.tiers[v.tier ?? 'village'])} · ${esc(S.founded.replace('{n}', String(v.founded)))}</p>${
+      v.traditions?.length && !v.ruin ? `<p class="ti-p__meta">🏅 ${esc(S.traditions.replace('{t}', v.traditions.map((t) => c.traditions?.[t] ?? t).join(', ')))}</p>` : ''
+    }`;
   if (v.ruin) return `${head}<p class="ti-v__note">${esc(S.ruins)}</p>${events(c, v)}`;
 
   const members = sim.humans.filter((h) => h.village === v.id);

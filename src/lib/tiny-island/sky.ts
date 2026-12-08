@@ -10,13 +10,13 @@
  *    age, rich in the Middle Ages, grey and hazy with industry.
  * Everything uses whole pixels; only what is on screen is drawn.
  */
+import { isRealm } from './realms';
 import { ageIndex } from './inventions';
 import { P } from './palette';
 import { randFor, tileHash } from './rng';
 import type { Sim } from './sim';
 import { frontPower } from './weather';
 import { T, TILE } from './world';
-import type { People } from './agents';
 
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
 
@@ -41,8 +41,6 @@ const MOODS = [
   { warm: 0.04, sat: 0.08, haze: 0 },
   { warm: 0, sat: -0.16, haze: 0.045 },
 ];
-
-const PEOPLES: People[] = ['coast', 'forest', 'mountain', 'steppe', 'islanders'];
 
 export class Sky {
   private readonly clouds: Canvas;
@@ -166,7 +164,7 @@ export class Sky {
       this.moodAt = now;
       const alive = new Set(sim.humans.map((h) => h.people));
       let age = 0;
-      for (const p of PEOPLES) if (alive.has(p)) age = Math.max(age, ageIndex(sim, p));
+      for (const p of alive) if (isRealm(p)) age = Math.max(age, ageIndex(sim, p));
       this.goal = MOODS[age];
     }
     const k = Math.min(1, dt * 0.5);

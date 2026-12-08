@@ -11,7 +11,7 @@
  *   whoever walks in first finds it, and their people learns something.
  * - Scarce Paradise: few berries, a few patches of rich soil, food grows slower.
  */
-import { YEAR, type Human, type People } from './agents';
+import { YEAR, WANDERER, type Human, type People } from './agents';
 import { gift } from './inventions';
 import { randFor, type Rand } from './rng';
 import { relicName, type Saga } from './saga';
@@ -183,7 +183,7 @@ function oldRuins(sim: Sim, saga: Saga, grass: Spot[], camps: Spot[]) {
     if (used.length >= 2) break;
     if (used.some((u) => dist(u, at) < 18)) continue;
     used.push(at);
-    const v = newVillage(sim, 'islanders', at.x, at.y);
+    const v = newVillage(sim, WANDERER, at.x, at.y);
     const name = RUIN_NAMES[(form + used.length - 1) % RUIN_NAMES.length].replace('{L}', lost);
     v.name = sim.villages.some((o) => o !== v && o.name === name) ? `${name} II` : name;
     v.ruin = true;
@@ -203,7 +203,7 @@ function oldRuins(sim: Sim, saga: Saga, grass: Spot[], camps: Spot[]) {
         saga.relics.map((r) => r.name),
       ),
     });
-    sim.chronicle.add({ year: sim.year, kind: 'oldRuins', a: { id: 0, name: lost, people: 'islanders' }, u: lost, v: v.name, x: at.x, y: at.y });
+    sim.chronicle.add({ year: sim.year, kind: 'oldRuins', a: { id: 0, name: lost, people: WANDERER }, u: lost, v: v.name, x: at.x, y: at.y });
   }
 }
 

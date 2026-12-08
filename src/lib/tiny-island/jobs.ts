@@ -12,14 +12,15 @@
  * from ore and wood; work goes faster while the village has some, and they
  * wear out).
  */
-import { ageOf, has, stage, stat, type Human, type People } from './agents';
+import { isRealm, styleOf, type Style } from './realms';
+import { ageOf, has, stage, stat, type Human } from './agents';
 import type { Sim } from './sim';
 import { knows } from './inventions';
 import { BALANCE } from './balance';
 import { pensOf, shepherdUrge } from './pens';
 import { faithJobs, peopleBelieves } from './religion';
 import { layStreet, livingRadius } from './roads';
-import { occupied } from './villages';
+import { hasTradition, occupied } from './villages';
 import { BUILDING_COST } from './town';
 import { foodYears } from './hunger';
 import { atWar, equip, isWarrior, WEAPONS, type Weapon } from './war';
@@ -75,13 +76,14 @@ export function surroundings(v: Village, sim: Sim): Surroundings {
 /** How well someone fits a job: traits and people, plus a bonus for staying. */
 function affinity(h: Human, job: Job): number {
   let a = h.job === job ? 30 : 0;
-  const people: Partial<Record<People, Job[]>> = {
+  // The jobs a realm of each style likes (wanderers have no preference)
+  const people: Partial<Record<Style, Job[]>> = {
     coast: ['fisher'],
     forest: ['woodcutter', 'artist'],
     mountain: ['miner', 'stonemason', 'smith'],
     steppe: ['soldier', 'farmer'],
   };
-  if (people[h.people]?.includes(job)) a += 15;
+  if (isRealm(h.people) && people[styleOf(h.people)]?.includes(job)) a += 15;
   const traits: Record<string, Job[]> = {
     brave: ['soldier'],
     warlike: ['soldier', 'smith'],
@@ -121,11 +123,11 @@ function wanted(v: Village, s: Surroundings, adults: number, tools: boolean, sim
   // Every pen gets its shepherd right after the first farmers (Update 5, phase B:
   // handed out last, nobody was left for it and the pens stayed empty)
   add('shepherd', pensOf(v).length);
-  if (s.water) add('fisher', Math.max(1, adults * (v.people === 'coast' ? 0.25 : 0.12) * short));
+  if (s.water) add('fisher', Math.max(1, adults * (hasTradition(v, 'seafarers') ? 0.25 : 0.12) * short));
   // A faith of nature spares the forest: half the woodcutters (Update 3)
-  if (s.forest) add('woodcutter', Math.max(1, adults * (v.people === 'forest' ? 0.2 : 0.12) * (peopleBelieves(sim, v.people, 'nature') ? 0.5 : 1)));
+  if (s.forest) add('woodcutter', Math.max(1, adults * (hasTradition(v, 'woodcutters') ? 0.2 : 0.12) * (peopleBelieves(sim, v.people, 'nature') ? 0.5 : 1)));
   if (s.rock && adults >= 5) add('stonemason', v.need.stone > 0 ? 2 : 1);
-  if (s.rock && adults >= 6) add('miner', v.people === 'mountain' ? 2 : 1);
+  if (s.rock && adults >= 6) add('miner', hasTradition(v, 'stonemasons') ? 2 : 1);
   // A smith only once the people knows how to make tools (inventions.ts)
   // (without mountains close by they still make clubs from wood)
   if (tools && adults >= 8) add('smith', 1);

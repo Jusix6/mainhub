@@ -21,7 +21,8 @@
  * The acts run in a circle: rise → conflict → climax → aftermath → rise.
  * Every new act is a line in the chronicle (the chapters of the book, phase H).
  */
-import { ageOf, PLAYABLE, stage, YEAR, type Human, type People } from './agents';
+import { ageOf, stage, YEAR, type Human, type People } from './agents';
+import { foundRealm, isRealm, livingRealms, STYLES, WANDERER } from './realms';
 import { BALANCE } from './balance';
 import { TENSION, type ChronicleEntry, type Ref } from './chronicle';
 import { celebrate } from './culture';
@@ -349,11 +350,16 @@ const TWISTS: Twist[] = [
     key: 'ship',
     acts: ['rise', 'conflict'],
     fits: (sim) => {
-      const here = peoplesHere(sim);
-      const missing = PLAYABLE.filter((p) => !here.includes(p));
-      if (here.length > 3 || !missing.length || !sim.saga || (sim.saga.arrival && !sim.saga.arrival.done)) return null;
+      // Update 5: a realm from overseas, new to this island (only while a colour is free)
+      const here = peoplesHere(sim).filter(isRealm);
+      if (here.length > 3 || livingRealms().length >= 12 || !sim.saga || (sim.saga.arrival && !sim.saga.arrival.done)) return null;
       const v = biggest(sim);
-      return v ? () => void sendShip(sim, pick(sim, missing), v, 0.5, true) : null;
+      return v
+        ? () => {
+            const r = foundRealm(sim.rand, sim.year, { style: pick(sim, [...STYLES.slice(0, 4)]) });
+            if (r) sendShip(sim, r.id, v, 0.5, true);
+          }
+        : null;
     },
   },
   {
@@ -570,9 +576,8 @@ function stranger(sim: Sim, places: Village[]): boolean {
     const x = Math.round(v.x + Math.cos(ang) * d);
     const y = Math.round(v.y + Math.sin(ang) * d);
     if (w.get(x, y) !== T.SAND) continue;
-    // Now and then from a people that does not live here yet
-    const missing = PLAYABLE.filter((p) => !sim.humans.some((h) => h.people === p));
-    const people = missing.length && sim.rand() < 0.4 ? pick(sim, missing) : pick(sim, [...PLAYABLE]);
+    // A stranger belongs to no realm here (Update 5): a wanderer
+    const people = WANDERER;
     const h = sim.addHuman(x, y, people, sim.rand() < 0.5, 20 + sim.rand() * 15);
     sim.puff(x + 0.5, y, 10, ['#ffffff', '#8fd3ff']);
     sim.chronicle.add({ year: sim.year, kind: 'omen', a: refOf(h), v: v.name, w: 'stranger', p: people, x, y });

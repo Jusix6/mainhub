@@ -21,7 +21,8 @@
  * God gifts (Rules tab): a festival, or a building for the biggest place of a
  * people (whatever it would build next, else a statue).
  */
-import { PEOPLES, type Human, type People } from './agents';
+import { realmIds } from './realms';
+import { type Human, type People } from './agents';
 import type { Ref } from './chronicle';
 import { knows } from './inventions';
 import type { Sim } from './sim';
@@ -296,4 +297,4 @@ export function giftBuildingAt(sim: Sim, v: Village) {
 }
 
 /** For the Rules tab: peoples with places, in a fixed order. */
-export const culturedPeoples = (sim: Sim) => PEOPLES.filter((p) => sim.villages.some((v) => !v.ruin && v.people === p));
+export const culturedPeoples = (sim: Sim) => realmIds().filter((p) => sim.villages.some((v) => !v.ruin && v.people === p));

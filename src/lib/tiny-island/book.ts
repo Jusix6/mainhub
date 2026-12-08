@@ -15,7 +15,8 @@
  * - When a chapter ends, a chronicle line "chapter" says so (the cinema shows
  *   it as a chapter card).
  */
-import { ageOf, PEOPLES, type Human, type Look, type People, type Power } from './agents';
+import { colorIndex, isNative, isRealm, realmIds } from './realms';
+import { ageOf, type Human, type Look, type People, type Power } from './agents';
 import type { ChronicleEntry, Ref } from './chronicle';
 import { TENSION } from './chronicle';
 import type { CastRole } from './narrator';
@@ -239,8 +240,8 @@ export function bookTick(sim: Sim) {
   if (why && age < CHAPTER_MIN) why = '';
   if (!why && age >= CHAPTER_MAX) why = 'time';
   // Epilogues: a people that is gone, the year 1000
-  const alive = PEOPLES.filter((p) => sim.humans.some((h) => !h.dead && h.people === p));
-  const gone = book.alive.filter((p) => !alive.includes(p) && p !== 'islanders');
+  const alive = realmIds().filter((p) => sim.humans.some((h) => !h.dead && h.people === p));
+  const gone = book.alive.filter((p) => !alive.includes(p) && !isNative(p));
   book.alive = alive;
   let epilogue = gone.length ? `extinct:${gone[0]}` : '';
   if (!epilogue && sim.year >= 1000 && !book.millennium) {
@@ -315,7 +316,7 @@ export function likeness(sim: Sim, h: Human): Likeness {
 
 /**
  * The borders now, shrunk by MAP_STEP: one letter per cell, '.' sea, '-' free
- * land, '^' mountains, the first letter of a people for its land, as runs
+ * land, '^' mountains, the realm's colour (A–L; before Update 5 the first letter of the people) for its land, as runs
  * ("12.4-…" means 12 sea cells, 4 free ones).
  */
 export function mapOf(sim: Sim): { map: string; w: number } {
@@ -343,7 +344,8 @@ export function mapOf(sim: Sim): { map: string; w: number } {
       if (w.isLand(t)) {
         const o = w.owner[ty * w.w + tx];
         const p = o >= 0 ? peopleOf.get(o) : undefined;
-        c = p ? p[0] : t === T.MOUNTAIN ? '^' : '-';
+        // Update 5: the realm's colour as a capital letter A–L (old books keep c/f/m/s/i)
+        c = isRealm(p) ? String.fromCharCode(65 + colorIndex(p)) : t === T.MOUNTAIN ? '^' : '-';
       }
       push(c);
     }

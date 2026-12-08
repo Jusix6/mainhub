@@ -16,7 +16,8 @@
  *
  * All text is English, like the rest of the game. Saved with the world.
  */
-import { PLAYABLE, type People } from './agents';
+import type { People } from './agents';
+import { natureOfRealm, realmNameFor, type Style } from './realms';
 import { randFor, type Rand } from './rng';
 
 export const SHAPES = ['great', 'archipelago', 'twin', 'ring', 'volcano', 'long'] as const;
@@ -80,9 +81,11 @@ export interface Saga {
   start: StartKind;
   /** The start was picked by the player, not rolled. */
   picked?: boolean;
-  /** The peoples of the start, the leading one first. */
+  /** The peoples of the start (realm ids), the leading one first. */
   peoples: People[];
   natures: Record<People, Nature>;
+  /** Update 5, phase C: the realms of the start (name and look); the islanders' realm too, if the world has room for one. */
+  realms?: { id: People; name: string; style: Style }[];
   /** The creator of the myth ("the Tide Mother"), the myth and the name of the first faith. */
   creator: string;
   myth: string;
@@ -308,10 +311,10 @@ function rootName(rand: Rand, not = '') {
   return 'Varr';
 }
 
-/** A character for each people in this world. */
-function rollNatures(rand: Rand, start: StartKind): Record<People, Nature> {
+/** A character for each realm of the start (and the islanders). */
+function rollNatures(rand: Rand, start: StartKind, ids: People[]): Record<People, Nature> {
   const out = {} as Record<People, Nature>;
-  for (const p of [...PLAYABLE, 'islanders'] as People[]) {
+  for (const p of [...ids, 'islanders']) {
     const n: Nature = { war: rand() * 2 - 1, faith: rand() * 2 - 1, sea: rand() * 2 - 1, open: rand() * 2 - 1 };
     // Rivals start a little hotter, exiles and island peoples know the sea
     if (start === 'rivals') n.war = Math.min(1, n.war + 0.3);
@@ -321,8 +324,11 @@ function rollNatures(rand: Rand, start: StartKind): Record<People, Nature> {
   return out;
 }
 
+/** The looks a start realm can have (the islanders' look stays theirs). */
+const START_STYLES: Style[] = ['coast', 'forest', 'mountain', 'steppe'];
+
 /** How many peoples a start begins with. */
-const PEOPLE_COUNT: Record<StartKind, number> = { rivals: 2, empire: 4, apart: 2, exiles: 2, ruins: 2, scarce: 2 };
+const PEOPLE_COUNT: Record<StartKind, number> = { rivals: 2, empire: 3, apart: 2, exiles: 2, ruins: 2, scarce: 2 };
 
 /**
  * The story seed of a world, the same for the same seed (and start, when it
@@ -336,9 +342,16 @@ export function rollSaga(seed: string, opts: { start?: StartKind; shape?: Island
   const start = opts.start ?? rolledStart;
   const root = rootName(rand);
   const name = pick(rand, NAME_FORMS[shape]).replace('{R}', root).replace('{Q}', rootName(rand, root));
-  const order = [...PLAYABLE].sort(() => rand() - 0.5);
-  const peoples = order.slice(0, PEOPLE_COUNT[start]);
-  const natures = rollNatures(rand, start);
+  // Update 5: the start realms get a name and a look (the land they live on decides nothing yet)
+  const styles = [...START_STYLES].sort(() => rand() - 0.5).slice(0, PEOPLE_COUNT[start]);
+  const names: string[] = [];
+  const realms = [...styles, 'islanders' as const].map((style, i) => {
+    const name = realmNameFor(rand, names);
+    names.push(name);
+    return { id: style === 'islanders' ? 'islanders' : `r${i + 1}`, name, style };
+  });
+  const peoples = realms.filter((r) => r.style !== 'islanders').map((r) => r.id);
+  const natures = rollNatures(rand, start, peoples);
   const lost = start === 'ruins' ? pick(rand, LOST) : undefined;
 
   // The myth: opening, creator, deed, heirs, and one more sentence
@@ -371,6 +384,7 @@ export function rollSaga(seed: string, opts: { start?: StartKind; shape?: Island
     ...(opts.start && opts.start !== rolledStart ? { picked: true } : {}),
     peoples,
     natures,
+    realms,
     creator: `the ${c.name}`,
     myth,
     faith,
@@ -388,9 +402,9 @@ export function relicName(rand: Rand, lost: string, taken: string[]) {
   return `a relic of the ${lost}`;
 }
 
-/** A people's character in this world (all middle when the world has no saga). */
+/** A realm's character (realms.ts), else the saga's, else all middle (wanderers, worlds without a saga). */
 export function natureOf(saga: Saga | null | undefined, p: People): Nature {
-  return saga?.natures[p] ?? { war: 0, faith: 0, sea: 0, open: 0 };
+  return natureOfRealm(p) ?? saga?.natures[p] ?? { war: 0, faith: 0, sea: 0, open: 0 };
 }
 
 /** For the tests and the panel: how many pieces each text has. */

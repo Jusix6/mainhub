@@ -8,6 +8,7 @@
  * "My Characters" in the Life tab lists every template placed so far (in
  * this browser): click to place it again, ✎ to change it, × to forget it.
  */
+import { livingRealms, WANDERER } from './realms';
 import { OPPOSITE, STATS, type Power, type Trait } from './agents';
 import { loadTemplates, randomTemplate, removeTemplate, type Template } from './characters';
 import { paintPreview } from './render';
@@ -65,6 +66,7 @@ export class Editor {
       if (el.dataset.eAge !== undefined) this.t.age = Number(el.value);
       if (el.dataset.eStat) this.t.stats[el.dataset.eStat as (typeof STATS)[number]] = Number(el.value);
       if (el.dataset.eJob !== undefined) this.t.job = el.value as Template['job'];
+      if (el.dataset.ePeople !== undefined) this.t.people = el.value;
       if (el.dataset.eBeard !== undefined) this.t.look.beard = el.checked;
       this.render(false);
     });
@@ -83,6 +85,13 @@ export class Editor {
 
   open(t: Template) {
     this.t = structuredClone(t);
+    // Update 5: wanderer, or one of the realms alive on this island right now
+    const select = this.dialog.querySelector<HTMLSelectElement>('[data-e-people]');
+    if (select) {
+      const first = select.options[0];
+      select.replaceChildren(first, ...livingRealms().map((r) => new Option(r.name, r.id)));
+      if (!livingRealms().some((r) => r.id === this.t.people)) this.t.people = WANDERER;
+    }
     this.dialog.hidden = false;
     this.render(true);
     this.dialog.querySelector<HTMLInputElement>('[data-e-name]')?.focus();
@@ -116,9 +125,6 @@ export class Editor {
       }
       case 'age':
         t.age = value === 'child' ? 8 : value === 'old' ? 66 : 25;
-        break;
-      case 'people':
-        t.people = value as Template['people'];
         break;
       case 'likes':
         t.likes = value as Template['likes'];
@@ -160,7 +166,8 @@ export class Editor {
     const pressed = (sel: string, on: (el: HTMLElement) => boolean) => d.querySelectorAll<HTMLElement>(sel).forEach((el) => el.setAttribute('aria-pressed', String(on(el))));
     const val = (el: HTMLElement) => (el.dataset.e ?? '').split(':')[1];
     pressed('[data-e^="female:"]', (el) => (val(el) === '1') === t.female);
-    pressed('[data-e^="people:"]', (el) => val(el) === t.people);
+    const realm = d.querySelector<HTMLSelectElement>('[data-e-people]');
+    if (realm) realm.value = t.people;
     pressed('[data-e^="likes:"]', (el) => val(el) === t.likes);
     pressed('[data-e^="skin:"]', (el) => val(el) === t.skin);
     pressed('[data-e^="hair:"]', (el) => val(el) === t.hair);

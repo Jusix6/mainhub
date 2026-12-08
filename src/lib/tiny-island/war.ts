@@ -28,6 +28,7 @@
  * of its warriors or when one side is gone. Then a peace treaty holds for 15
  * years (the mood cannot sink below -40); a beaten side pays tribute.
  */
+import { isRealm, realmIds } from './realms';
 import { natureOf } from './saga';
 import { ageIndex, knows } from './inventions';
 import { armyTag, assignUnits, endBattles, findBattles, muster, releaseUnits, UNIT } from './armies';
@@ -35,7 +36,7 @@ import { canShip, ferryHome, shipArmy } from './ships';
 import { independenceOver } from './colonies';
 import { wallHolds } from './wonders';
 import { councilVote, defenders, leagueTag, sharedLeague } from './leagues';
-import { has, PEOPLES, stage, stat, type Human, type People } from './agents';
+import { has, stage, stat, type Human, type People } from './agents';
 import type { Sim } from './sim';
 import type { ChronicleEntry } from './chronicle';
 import { lostWar, onSubdued } from './kingdoms';
@@ -128,7 +129,7 @@ function setMood(sim: Sim, map: Map<string, number>, k: string, before: number, 
 
 /** Shifts the mood between two peoples; drops get stronger with the Aggression rule. */
 export function shiftMood(sim: Sim, a: People, b: People, d: number) {
-  if (a === b) return;
+  if (a === b || !isRealm(a) || !isRealm(b)) return;
   const k = pairKey(a, b);
   const before = sim.mood.get(k) ?? 0;
   // The peoples' characters in this world (phase F): warlike peoples hold grudges longer, open ones make friends faster
@@ -203,6 +204,8 @@ export const armyOf = (sim: Sim, h: Human) => sim.armies.find((a) => a.members.i
 
 /** Gathering or hunting close to a village of another people annoys them. */
 export function trespass(h: Human, sim: Sim) {
+  // Wanderers belong to nobody: they make no enemies (Update 5)
+  if (!isRealm(h.people)) return;
   for (const v of sim.villages) {
     if (v.ruin || v.people === h.people) continue;
     if (Math.hypot(v.x - h.x, v.y - h.y) < 12) shiftMood(sim, h.people, v.people, -0.3);
@@ -233,7 +236,7 @@ const villageById = (sim: Sim, id: number) => sim.villages.find((v) => v.id === 
 /** Once a second: moods drift, alliances and wars start, armies move, places fall, wars end. */
 export function warTick(sim: Sim) {
   const by = villagesBy(sim);
-  const present = PEOPLES.filter((p) => by.has(p));
+  const present = realmIds().filter((p) => by.has(p));
 
   // Peoples
   for (let i = 0; i < present.length; i++) {
@@ -483,7 +486,7 @@ function declare(sim: Sim, a: People, b: People, by: Map<People, Village[]>, all
     [a, b],
     [b, a],
   ] as const) {
-    for (const c of PEOPLES) {
+    for (const c of realmIds()) {
       if (c === mine || c === foe || !by.has(c) || !allied(sim, c, mine) || allied(sim, c, foe)) continue;
       declare(sim, c, foe, by, true);
     }

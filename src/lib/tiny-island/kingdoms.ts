@@ -19,9 +19,10 @@
  *
  * God gifts (profile): crown anyone grown-up, or take the crown from a king.
  */
+import { realmIds } from './realms';
 import { owns } from './wonders';
 import { claimThrone } from './drama';
-import { ageOf, has, PEOPLES, stage, type Human, type People } from './agents';
+import { ageOf, has, stage, type Human, type People } from './agents';
 import type { Ref } from './chronicle';
 import type { Sim } from './sim';
 import { refOf, story } from './social';
@@ -99,7 +100,7 @@ export function kingScore(sim: Sim, k: Kingdom): number {
 
 /** Once a second: kingdoms are founded, thrones pass on, loyalty drifts, vassals pay or rise up. */
 export function kingdomTick(sim: Sim) {
-  for (const p of PEOPLES) {
+  for (const p of realmIds()) {
     const places = sim.villages.filter((v) => !v.ruin && v.people === p);
     const k = sim.kingdoms.get(p);
     if (!k) {

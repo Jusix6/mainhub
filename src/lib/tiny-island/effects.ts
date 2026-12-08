@@ -18,7 +18,8 @@
  * clock is real time (effects look the same at every game speed) and stands
  * still while the game is paused. Only for the look, never in the save.
  */
-import { PEOPLE_COLORS, type Fx, type People } from './agents';
+import { colorOf } from './realms';
+import { type Fx, type People } from './agents';
 import type { Atlas } from './atlas';
 import type { ChronicleEntry } from './chronicle';
 import { pal } from './palette';
@@ -301,7 +302,7 @@ export class Effects {
         this.add(HEART, x, y - 6, 0, -9, 1.8, 0, 0, 1, Math.random() * 6);
         break;
       case 'wedding': {
-        const c = [PEOPLE_COLORS[p ?? 'coast'].cloth, PEOPLE_COLORS[q ?? p ?? 'coast'].cloth, PEOPLE_COLORS[p ?? 'coast'].dark, PEOPLE_COLORS[q ?? p ?? 'coast'].dark, '#ffffff'];
+        const c = [colorOf(p ?? 'coast').cloth, colorOf(q ?? p ?? 'coast').cloth, colorOf(p ?? 'coast').dark, colorOf(q ?? p ?? 'coast').dark, '#ffffff'];
         for (let i = 0; i < 30; i++) this.add(DOT, x + between(-2, 2), y - 5, between(-26, 26), between(-55, -25), between(1.4, 2.4), cid(c[i % c.length]), 70, 1, 1.4);
         this.add(HEART, x - 3, y - 8, 0, -8, 1.8, 0, 0, 1, 1);
         this.add(HEART, x + 3, y - 9, 0, -8, 1.8, 0, 0, 1, 4);

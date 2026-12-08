@@ -6,8 +6,10 @@
  * nature grows back, the dead are cleared away. Social life (couples,
  * children, grief) lives in social.ts, the chronicle in chronicle.ts.
  */
+import { realmTick, resetRealmLife } from './realm-life';
 import { plotTick, type Plot } from './plots';
 import { leagueTick, type League } from './leagues';
+import { clearRealms, foundRealm, isNative, isRealm, setNextRealm, STYLES, WANDERER, type Style } from './realms';
 import { dramaTick, onKilled, type BloodFeud } from './drama';
 import {
   ageOf,
@@ -16,8 +18,6 @@ import {
   makeAnimal,
   makeHuman,
   pickTraits,
-  PLAYABLE,
-  PERKS,
   resetIds,
   rollStats,
   SKINS,
@@ -37,7 +37,7 @@ import {
 } from './agents';
 import { Chronicle, type Ref, type Moment } from './chronicle';
 import { onDeath, story } from './social';
-import { settle, strays, villageThink, type Village } from './villages';
+import { perksOf, settle, strays, villageThink, type Village } from './villages';
 import { ARMOR, countLoss, warTick, type Army, type War } from './war';
 import { record, type Snapshot } from './stats';
 import { actAnimal, thinkAnimal } from './animals';
@@ -48,7 +48,7 @@ import { lifeBonus, WONDER_SIZE, wonderTick, wonderWork, type Wonder } from './w
 import { actHuman, thinkHuman } from './ai';
 import { researchTick, type Tech, knows } from './inventions';
 import { kingdomTick, type Kingdom } from './kingdoms';
-import { claimLand, ownerPeople, territoryTick, type Claim } from './territory';
+import { claimLand, territoryTick, type Claim } from './territory';
 import { comfortOf } from './town';
 import { penTick } from './pens';
 import { onProphetDeath, religionTick, type Religion } from './religion';
@@ -172,6 +172,8 @@ export class Sim {
   nextReligionId = 1;
   readonly peopleFaith = new Map<People, number>();
   religionYear = 0;
+  /** Update 5, phase C: the yearly clock of realms (realm-life.ts). */
+  realmYear = 0;
   prophetYear = 0;
   /** Update 3, phase E: books of the philosophers, peoples made tolerant by a book (until year), the yearly clock. */
   books: Book[] = [];
@@ -291,6 +293,7 @@ export class Sim {
     this.nextReligionId = 1;
     this.peopleFaith.clear();
     this.religionYear = 0;
+    this.realmYear = 0;
     this.prophetYear = 0;
     this.books = [];
     this.nextBookId = 1;
@@ -321,6 +324,10 @@ export class Sim {
     this.favorites.clear();
     this.chronicle.clear();
     resetIds();
+    // Update 5: no realms until people found one (or the start brings some)
+    clearRealms();
+    resetRealmLife();
+    setNextRealm(1);
   }
 
   /* ---- clock ------------------------------------------------------------------ */
@@ -347,8 +354,9 @@ export class Sim {
     this.buildGrid();
     if (this.year !== this.historyYear) {
       this.historyYear = this.year;
-      const counts = { coast: 0, forest: 0, mountain: 0, steppe: 0, islanders: 0 };
-      for (const h of this.humans) counts[h.people]++;
+      // Per realm (wanderers left out); a realm with nobody this year is simply missing
+      const counts: Record<string, number> = {};
+      for (const h of this.humans) if (isRealm(h.people)) counts[h.people] = (counts[h.people] ?? 0) + 1;
       record(this.history, { year: this.year, counts });
     }
     this.villageClock += DT;
@@ -375,6 +383,7 @@ export class Sim {
       leagueTick(this);
       plotTick(this);
       warTick(this);
+      realmTick(this);
       stables(this);
       shipTick(this);
       colonyTick(this);
@@ -592,7 +601,7 @@ export class Sim {
    */
   applyHealth(h: Human) {
     const share = h.maxHp ? h.hp / h.maxHp : 1;
-    h.maxHp = PERKS[h.people].hp * (0.8 + stat(h, 'health') * 0.04) * (hasPower(h, 'giantStrength') ? 1.5 : 1);
+    h.maxHp = perksOf(this, h).hp * (0.8 + stat(h, 'health') * 0.04) * (hasPower(h, 'giantStrength') ? 1.5 : 1);
     h.hp = h.maxHp * share;
     if (!h.healthDone) {
       h.lifespan += (stat(h, 'health') - 5) * 2;
@@ -738,7 +747,7 @@ export class Sim {
     }
     let more = false;
     for (const h of this.humans) {
-      if (h.dead || h.aboard !== undefined || h.people === 'islanders') continue;
+      if (h.dead || h.aboard !== undefined || isNative(h.people)) continue;
       if (w.reveal(h.x, h.y, 5)) more = true;
     }
     if (more) discoveries(this);
@@ -810,15 +819,18 @@ export class Sim {
 
     const saga = this.saga;
     const far = all.filter((s) => !onMain(s));
+    // The realms of the start (Update 5): named and coloured before anyone stands on the island
+    for (const r of saga?.realms ?? []) if (r.style !== 'islanders') foundRealm(rand, 0, { id: r.id, name: r.name, style: r.style, nature: saga!.natures[r.id] });
+    setNextRealm((saga?.realms?.length ?? 0) + 1);
     if (saga) placeStart(this, saga, rand, grass, far);
     else {
       // Two camps as far apart as the grass allows
       const a = grass[0];
       let b = grass[1];
       for (const g of grass) if (Math.hypot(g.x - a.x, g.y - a.y) > Math.hypot(b.x - a.x, b.y - a.y)) b = g;
-      const order = [...PLAYABLE].sort(() => rand() - 0.5);
+      const order = [...STYLES.slice(0, 4)].sort(() => rand() - 0.5);
       [a, b].forEach((camp, i) => {
-        const people = order[i];
+        const people = foundRealm(rand, 0, { style: order[i] as Style })?.id ?? WANDERER;
         for (let k = 0; k < 4; k++) {
           const spot = this.freeNear(camp.x, camp.y, 3, rand);
           if (spot) this.addHuman(spot.x, spot.y, people, k % 2 === 1, 18 + rand() * 12);
@@ -851,10 +863,13 @@ export class Sim {
         const land = w.landAt(Math.round(is.x), Math.round(is.y));
         const there = far.filter((s) => w.landAt(s.x, s.y) === land);
         const camp = there.sort((a, b) => Math.hypot(a.x - is.x, a.y - is.y) - Math.hypot(b.x - is.x, b.y - is.y))[0];
-        if (camp) {
+        // The islanders are a realm like any other (Update 5), only on their own island
+        const isl = saga?.realms?.find((r) => r.style === 'islanders');
+        const realm = camp && foundRealm(rand, 0, { id: 'islanders', name: isl?.name, style: 'islanders', native: true, nature: saga?.natures.islanders });
+        if (camp && realm) {
           for (let k = 0; k < 7; k++) {
             const spot = this.freeNear(camp.x, camp.y, 3, rand);
-            if (spot) this.addHuman(spot.x, spot.y, 'islanders', k % 2 === 1, k < 6 ? 18 + rand() * 16 : 6 + rand() * 6);
+            if (spot) this.addHuman(spot.x, spot.y, realm.id, k % 2 === 1, k < 6 ? 18 + rand() * 16 : 6 + rand() * 6);
           }
         }
       }
@@ -872,20 +887,9 @@ export class Sim {
   }
 
   /** Placed by the player: true if the spot works for this kind. */
-  /**
-   * The people a new person placed at (x, y) belongs to (no choosing): the
-   * people whose land it is, else of the nearest place on that land, else of
-   * the nearest person, else one at random.
-   */
-  peopleAt(x: number, y: number): People {
-    const owner = ownerPeople(this, x, y);
-    if (owner) return owner;
-    const w = this.world;
-    const place = this.villages.filter((v) => !v.ruin && !v.merged && w.sameLand(v.x, v.y, x, y)).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
-    if (place) return place.people;
-    const near = this.nearest(x, y, 60, (o) => o.kind === 'human') as Human | null;
-    if (near) return near.people;
-    return PLAYABLE[Math.floor(this.rand() * PLAYABLE.length)];
+  /** Update 5: whoever the player places arrives as a wanderer, without a realm (they found or join one). */
+  peopleAt(_x: number, _y: number): People {
+    return WANDERER;
   }
 
   place(kind: 'human' | AnimalKind, x: number, y: number, people: People = this.peopleAt(x, y)): boolean {

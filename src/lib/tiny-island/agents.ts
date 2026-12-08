@@ -11,19 +11,9 @@ import type { Memory } from './drama';
 import type { Rand } from './rng';
 import type { World } from './world';
 
-export const PEOPLES = ['coast', 'forest', 'mountain', 'steppe', 'islanders'] as const;
-export type People = (typeof PEOPLES)[number];
-/** The peoples the player can place and pick in the editor; the islanders (phase G) only live on far islands. */
-export const PLAYABLE = ['coast', 'forest', 'mountain', 'steppe'] as const satisfies readonly People[];
-
-/** Clothing colours per people (roofs and flags later use them too). */
-export const PEOPLE_COLORS: Record<People, { cloth: string; dark: string }> = {
-  coast: { cloth: '#4d65b4', dark: '#484a77' },
-  forest: { cloth: '#1ebc73', dark: '#239063' },
-  mountain: { cloth: '#9babb2', dark: '#7f708a' },
-  steppe: { cloth: '#e83b3b', dark: '#b33831' },
-  islanders: { cloth: '#f79617', dark: '#cd683d' },
-};
+// Update 5, phase C: a people is a realm now (realms.ts)
+export { WANDERER, isRealm, type People } from './realms';
+import type { People } from './realms';
 
 export const SKINS = ['#fdcbb0', '#fca790', '#e6904e', '#9e4539', '#6e2727'];
 export const HAIRS = ['#2e222f', '#4c3e24', '#cd683d', '#fbb954', '#2e222f', '#6e2727'];
@@ -275,6 +265,8 @@ interface Base {
 
 export interface Human extends Base {
   kind: 'human';
+  /** Update 5, phase C: wanderers only, since when they are on the road (game time). */
+  roamSince?: number;
   /** Update 3, phase D: faith (a religion id), devotion 0…100, the religion they are the prophet of, next pilgrimage (game time). */
   faith?: number;
   devotion?: number;
@@ -418,14 +410,6 @@ export const FOOD_VALUE = 34;
 
 export const SPEED: Record<Agent['kind'], number> = { human: 1.5, sheep: 1, chicken: 1.2, wolf: 2.1, horse: 1.9, cow: 0.8 };
 
-/** What each people is good at (Phase 4). */
-export const PERKS: Record<People, { fish: number; wood: number; stone: number; speed: number; fight: number; hp: number }> = {
-  coast: { fish: 2, wood: 1, stone: 1, speed: 1, fight: 1, hp: 100 },
-  forest: { fish: 1, wood: 2, stone: 1, speed: 1, fight: 1, hp: 100 },
-  mountain: { fish: 1, wood: 1, stone: 1.5, speed: 1, fight: 1, hp: 130 },
-  steppe: { fish: 1, wood: 1, stone: 1, speed: 1.2, fight: 1.4, hp: 100 },
-  islanders: { fish: 2, wood: 1.2, stone: 1, speed: 1.1, fight: 1, hp: 95 },
-};
 export const MAX_HP: Record<Agent['kind'], number> = { human: 100, sheep: 22, chicken: 9, wolf: 40, horse: 50, cow: 45 };
 /** Typical life in years, a little randomness on top. */
 const LIFE: Record<Agent['kind'], [number, number]> = { human: [70, 22], sheep: [12, 4], chicken: [8, 3], wolf: [14, 4], horse: [20, 5], cow: [16, 4] };

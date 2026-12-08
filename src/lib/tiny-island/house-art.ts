@@ -16,8 +16,10 @@
  * k/K chimney, s shutters, f/F flowers and flower box, p stilts, o forge glow,
  * g/G stone, Q/q clock face and hands, a gold, n sign, t/T marble.
  */
-import { PEOPLE_COLORS, type People } from './agents';
+import { colorOf, type Style, styleOf } from './realms';
+import { type People } from './agents';
 import type { HouseLevel } from './villages';
+import { lighter } from './palette';
 
 export interface HouseArt {
   rows: string[];
@@ -53,8 +55,8 @@ const WALLS: Record<Wall, { w: string; W: string; v: string }> = {
   coral: { w: '#fdcbb0', W: '#fca790', v: '#ffffff' },
 };
 
-/** Roof colours per people: the people colour, except moss in the forest and thatch with the islanders. */
-const ROOFS: Record<People, { r: string; R: string; l: string; c: string }> = {
+/** Roof colours per style: the realm colour, except moss in the forest and thatch with the islanders (`roofOf`). */
+const ROOFS: Record<Style, { r: string; R: string; l: string; c: string }> = {
   coast: { r: '#4d65b4', R: '#484a77', l: '#4d9be6', c: '#4d9be6' },
   forest: { r: '#547e64', R: '#374e4a', l: '#92a984', c: '#1ebc73' },
   mountain: { r: '#9babb2', R: '#7f708a', l: '#c7dcd0', c: '#c7dcd0' },
@@ -81,10 +83,19 @@ const COMMON = {
   t: '#ffffff',
   T: '#c7dcd0',
 };
+/** Update 5: a realm's roof, in its own colour unless its style has moss or thatch. */
+function roofOf(people: People) {
+  const style = styleOf(people);
+  const base = ROOFS[style];
+  if (style === 'forest' || style === 'islanders') return base;
+  const c = colorOf(people);
+  return { r: c.cloth, R: c.dark, l: lighter(c.cloth), c: base.c };
+}
+
 const FLOWERS = ['#f04f78', '#f9c22b', '#e83b3b', '#a884f3'];
 
 /** Which wall each people builds at each level (level 0 are tents and huts, see `hut`). */
-const MATERIAL: Record<People, [Wall, Wall, Wall]> = {
+const MATERIAL: Record<Style, [Wall, Wall, Wall]> = {
   coast: ['timber', 'stone', 'stone'],
   forest: ['log', 'field', 'stone'],
   mountain: ['field', 'stone', 'stone'],
@@ -93,7 +104,7 @@ const MATERIAL: Record<People, [Wall, Wall, Wall]> = {
 };
 
 /** The roofs each people likes, one per variant. */
-const ROOF_SHAPES: Record<People, [Roof, Roof, Roof]> = {
+const ROOF_SHAPES: Record<Style, [Roof, Roof, Roof]> = {
   coast: ['side', 'gable', 'hip'],
   forest: ['gable', 'side', 'gable'],
   mountain: ['side', 'hip', 'side'],
@@ -257,20 +268,21 @@ export function houseArt(people: People, level: HouseLevel, variant: number, sti
   const key = `${people}|${level}|${v}|${stilts ? 1 : 0}`;
   let art = cache.get(key);
   if (art) return art;
-  const roof = ROOFS[people];
-  const cloth = PEOPLE_COLORS[people];
+  const roof = roofOf(people);
+  const style = styleOf(people);
+  const cloth = colorOf(people);
   const flower = FLOWERS[(v + level) % FLOWERS.length];
   const base = { ...COMMON, ...roof, s: cloth.cloth, f: flower };
-  if (level === 0 || (people === 'steppe' && level === 1)) {
+  if (level === 0 || (style === 'steppe' && level === 1)) {
     let rows: string[];
-    let walls: Record<string, string> = WALLS[MATERIAL[people][0]];
-    if (people === 'steppe') {
+    let walls: Record<string, string> = WALLS[MATERIAL[style][0]];
+    if (style === 'steppe') {
       rows = level === 1 ? YURT_BIG : v === 2 ? YURT_BAND : YURT_SMALL;
       walls = FELT;
-    } else rows = [TENT, TIPI, HUT][people === 'islanders' ? 2 - (v % 2) * 2 : people === 'mountain' && v === 1 ? 2 : v];
+    } else rows = [TENT, TIPI, HUT][style === 'islanders' ? 2 - (v % 2) * 2 : style === 'mountain' && v === 1 ? 2 : v];
     art = { rows, colors: { ...base, ...walls }, windows: [] };
   } else {
-    const wall = MATERIAL[people][level - 1];
+    const wall = MATERIAL[style][level - 1];
     const w = level === 1 ? 11 : 13;
     const big = w === 13;
     const doors = big ? [5, 2, 9] : [4, 2, 7];
@@ -281,8 +293,8 @@ export function houseArt(people: People, level: HouseLevel, variant: number, sti
           [2, 5],
         ][v]
       : [[2, 7], [5, 8], [2]][v];
-    const shape = ROOF_SHAPES[people][v];
-    const steppe = people === 'steppe';
+    const shape = ROOF_SHAPES[style][v];
+    const steppe = style === 'steppe';
     const spec: Spec = {
       w,
       roofH: steppe ? 3 : level === 1 ? 5 : 6,
@@ -292,7 +304,7 @@ export function houseArt(people: People, level: HouseLevel, variant: number, sti
       door: doors[v],
       windows,
       floors: level === 3 ? 2 : 1,
-      chimney: steppe || people === 'islanders' ? -1 : v === 1 ? 2 : w - 4,
+      chimney: steppe || style === 'islanders' ? -1 : v === 1 ? 2 : w - 4,
       shutters: level >= 2 && v !== 2 && !steppe,
       flowers: level >= 2 || v === 2,
       dormer: level === 3 && shape === 'side',
@@ -411,12 +423,13 @@ export const PALACE = [
 
 /** The walls a people builds: its wood (first level) and its stone (second level), as main, dark and light colour. */
 export function materials(people: People) {
-  return { wood: WALLS[MATERIAL[people][0]], stone: WALLS[MATERIAL[people][1]] };
+  const style = styleOf(people);
+  return { wood: WALLS[MATERIAL[style][0]], stone: WALLS[MATERIAL[style][1]] };
 }
 
 /** Colours of the town buildings in a people's materials (walls of its wood and stone, roofs in its colour). */
 export function buildingColors(people: People) {
-  const roof = ROOFS[people];
+  const roof = roofOf(people);
   const { wood, stone } = materials(people);
-  return { ...COMMON, ...roof, w: wood.w, W: wood.W, v: wood.v, b: people === 'coast' ? COMMON.b : wood.W, g: stone.w, G: stone.W, s: PEOPLE_COLORS[people].cloth };
+  return { ...COMMON, ...roof, w: wood.w, W: wood.W, v: wood.v, b: styleOf(people) === 'coast' ? COMMON.b : wood.W, g: stone.w, G: stone.W, s: colorOf(people).cloth };
 }

@@ -29,9 +29,10 @@
  * legends), knowledge (research), sea (better catches), fertility (more
  * children), poverty (half the brawls, a little slower work).
  */
+import { realmIds } from './realms';
 import { natureOf } from './saga';
 import { BALANCE } from './balance';
-import { ageOf, has, hasPower, PEOPLES, stage, stat, type Human, type People } from './agents';
+import { ageOf, has, hasPower, stage, stat, type Human, type People } from './agents';
 import type { Ref } from './chronicle';
 import type { Sim } from './sim';
 import { refOf, think } from './social';
@@ -220,7 +221,7 @@ export function religionTick(sim: Sim) {
   }
   // …and of most of a people
   sim.peopleFaith.clear();
-  for (const p of PEOPLES) {
+  for (const p of realmIds()) {
     const all = sim.humans.filter((h) => h.people === p && !h.dead);
     const count = new Map<number, number>();
     for (const h of all) if (h.faith !== undefined) count.set(h.faith, (count.get(h.faith) ?? 0) + 1);
@@ -303,10 +304,10 @@ function split(sim: Sim, parent: Religion, rebel: Human) {
 
 /** Peoples whose faith teaches holy war fight their neighbours of another faith now and then. */
 function holyWars(sim: Sim, live: Village[]) {
-  for (const p of PEOPLES) {
+  for (const p of realmIds()) {
     const mine = peopleFaith(sim, p);
     if (!mine?.doctrines.includes('holyWar')) continue;
-    for (const q of PEOPLES) {
+    for (const q of realmIds()) {
       if (q === p) continue;
       const theirs = peopleFaith(sim, q);
       if (!theirs || theirs === mine || warBetween(sim, p, q) || allied(sim, p, q)) continue;

@@ -1,4 +1,5 @@
 /** Short, friendly first names for the islanders (seeded picks). */
+import { styleOf } from './realms';
 import type { Rand } from './rng';
 
 const FEMALE = [
@@ -29,7 +30,7 @@ const END: Record<string, string[]> = {
 
 /** A village name like "Mistbay" or "Oakridge", avoiding names already in use. */
 export function villageName(rand: Rand, people: string, taken: string[]): string {
-  const ends = END[people] ?? END.steppe;
+  const ends = END[styleOf(people)] ?? END.steppe;
   for (let k = 0; k < 30; k++) {
     const name = START[Math.floor(rand() * START.length)] + ends[Math.floor(rand() * ends.length)];
     if (!taken.includes(name)) return name;
@@ -48,7 +49,7 @@ const FAMILY_END: Record<string, string[]> = {
 };
 
 export function familyName(rand: Rand, people: string): string {
-  const ends = FAMILY_END[people] ?? FAMILY_END.steppe;
+  const ends = FAMILY_END[styleOf(people)] ?? FAMILY_END.steppe;
   return FAMILY_START[Math.floor(rand() * FAMILY_START.length)] + ends[Math.floor(rand() * ends.length)];
 }
 

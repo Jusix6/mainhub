@@ -56,7 +56,7 @@
 import Fun from '@/layouts/Fun.astro';
 import '@fontsource-variable/pixelify-sans';
 import { UI } from '@/data/ui';
-import { GREY_HAIR, HAIR_STYLES, HAIRS, HATS, PEOPLE_COLORS, PEOPLES, PLAYABLE, POWERS, SKINS, STATS, TRAITS } from '@/lib/tiny-island/agents';
+import { GREY_HAIR, HAIR_STYLES, HAIRS, HATS, POWERS, SKINS, STATS, TRAITS } from '@/lib/tiny-island/agents';
 import { JOBS } from '@/lib/tiny-island/jobs';
 import { COLORS } from '@/lib/tiny-island/render';
 import { TERRAIN_KEYS } from '@/lib/tiny-island/world';
@@ -70,6 +70,8 @@ const strings = {
   year: T.year,
   age: T.age,
   peoples: T.peoples,
+  wanderers: T.wanderers,
+  traditions: T.traditions,
   life: T.life,
   lifeFull: T.lifeFull,
   ownedBy: T.ownedBy,
@@ -455,18 +457,6 @@ const speeds = [
         <div class="ti__wpanel ti__wpanel--pop" data-panel="population" role="tabpanel" hidden>
           <div class="ti__pop-chart">
             <h3 class="ti__chron-title">📈 {T.statsTitle}</h3>
-            <p class="ti__legend" aria-hidden="true">
-              {
-                PEOPLES.map((k) => (
-                  <span data-legend={k}>
-                    <svg width="18" height="6" viewBox="0 0 18 6">
-                      <line x1="1" y1="3" x2="17" y2="3" stroke={PEOPLE_COLORS[k].cloth} stroke-width="2" stroke-dasharray={k === 'forest' ? '6 3' : k === 'mountain' ? '2 3' : k === 'steppe' ? '9 3 2 3' : k === 'islanders' ? '1 2' : undefined} />
-                    </svg>
-                    {T.peoples[k]}
-                  </span>
-                ))
-              }
-            </p>
             <div class="ti__stats" data-stats></div>
             <p class="ti__stats-tip" data-stats-tip hidden></p>
           </div>
@@ -549,19 +539,12 @@ const speeds = [
                 <output class="ti-e__out" data-e-age-text></output>
               </div>
             </div>
-            <div class="ti-e__row">
+            <label class="ti-e__row">
               <span class="ti-e__label">{E.people}</span>
-              <div class="ti-e__opts">
-                {
-                  PLAYABLE.map((k) => (
-                    <button type="button" class="ti-e__opt" data-e={`people:${k}`}>
-                      <span class="ti__swatch" style={`--sw: ${PEOPLE_COLORS[k].cloth}`} aria-hidden="true" />
-                      {T.peoples[k]}
-                    </button>
-                  ))
-                }
-              </div>
-            </div>
+              <select class="ti-e__select" data-e-people>
+                <option value="wanderer">{E.wanderer}</option>
+              </select>
+            </label>
             <div class="ti-e__row">
               <span class="ti-e__label">{E.likes}</span>
               <div class="ti-e__opts">
@@ -2258,26 +2241,6 @@ const speeds = [
     border-radius: 50%;
   }
 
-  .ti__profile :global(.ti-dot--coast) {
-    background: #3b7ddd;
-  }
-
-  .ti__profile :global(.ti-dot--forest) {
-    background: #3aa64b;
-  }
-
-  .ti__profile :global(.ti-dot--mountain) {
-    background: #9097a6;
-  }
-
-  .ti__profile :global(.ti-dot--steppe) {
-    background: #d9443a;
-  }
-
-  .ti__profile :global(.ti-dot--islanders) {
-    background: #f08c2e;
-  }
-
   .ti__profile :global(.ti-p__traits) {
     display: flex;
     flex-wrap: wrap;
@@ -3064,26 +3027,6 @@ const speeds = [
     height: 10px;
     border: 2px solid var(--ink);
     border-radius: 50%;
-  }
-
-  .ti__rel-list :global(.ti-dot--coast) {
-    background: #3b7ddd;
-  }
-
-  .ti__rel-list :global(.ti-dot--forest) {
-    background: #3aa64b;
-  }
-
-  .ti__rel-list :global(.ti-dot--mountain) {
-    background: #9097a6;
-  }
-
-  .ti__rel-list :global(.ti-dot--steppe) {
-    background: #d9443a;
-  }
-
-  .ti__rel-list :global(.ti-dot--islanders) {
-    background: #f08c2e;
   }
 
   .ti__tip {

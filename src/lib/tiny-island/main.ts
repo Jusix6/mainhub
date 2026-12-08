@@ -7,6 +7,7 @@
  * "Play shared world" when the link carries ?world=<seed>. The island is
  * saved to localStorage every 60 seconds and when the page is left.
  */
+import { realmName, setWandererName } from './realms';
 import { buildingAt } from './building-panel';
 import { Cinema, type CinemaStrings } from './cinema';
 import { Music } from './music';
@@ -33,6 +34,7 @@ const AUTOSAVE_MS = 60_000;
 interface MainStrings {
   editor: EditorStrings;
   ruins: string;
+  wanderers?: string;
   tiers: Record<string, string>;
   start: { continueInfo: string; saved: string; shared: string; copied: string; share: string };
   /** Update 3: names of the three Borders states; the Disasters window. */
@@ -56,6 +58,12 @@ function cleanSeed(raw: string | null): string {
 /** Starts the game inside `root`; returns a function that stops it again. */
 export function start(root: HTMLElement): () => void {
   const S: Strings & PanelStrings & MainStrings = JSON.parse(root.dataset.strings ?? '{}');
+  // Update 5: realms come and go, so their names are looked up when shown
+  if (S.wanderers) setWandererName(S.wanderers);
+  (S as { peoples: Record<string, string> }).peoples = new Proxy({} as Record<string, string>, {
+    get: (_, p) => (typeof p === 'string' ? realmName(p) : undefined),
+    has: () => true,
+  });
   const canvas = root.querySelector<HTMLCanvasElement>('[data-canvas]')!;
   const $ = <E extends HTMLElement>(sel: string) => root.querySelector<E>(sel);
   const seedLabel = $('[data-seed]');

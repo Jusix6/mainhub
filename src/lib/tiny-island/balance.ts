@@ -164,6 +164,29 @@ export const BALANCE = {
     pilgrimYears: 25,
   },
   /** Update 3, phase C: pens and herds (pens.ts). */
+  /** Update 5, phase C: realms. Wanderers found one after `settleAfter` years together (4+), join a place within `joinRange` tiles after that, and any place on their land after `loneYears`. */
+  realms: {
+    settleAfter: 1,
+    joinRange: 16,
+    loneYears: 5,
+    /** Peaceful union: a realm of at most `unionMaxPlaces` places joins a big friend on its land (mood, chance a year); a personal union turns into one realm with `personalUnionChance` a year. */
+    unionMaxPlaces: 2,
+    unionMood: 80,
+    unionChance: 0.15,
+    personalUnionChance: 0.05,
+    /** A realm without a place gives up after this many years (its people join others or wander). */
+    placelessYears: 5,
+  },
+  /** Update 5, phase C: traditions. Each year `craft` = craft·keep + (share of people in the trade ÷ island average, if at least `minShare`); the steady level is craft·(1−keep). Won at `gain` (half again the average), kept above `lose`, at most `max`; averages under `floor` count as `floor`. */
+  traditions: {
+    keep: 0.8,
+    gain: 1.5,
+    lose: 1.15,
+    max: 2,
+    minPeople: 5,
+    minShare: 0.08,
+    floor: 0.04,
+  },
   pens: {
     /** A place keeps animals from this size on, one pen per 30 people, at most this many. */
     minPeople: 8,

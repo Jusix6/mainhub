@@ -16,9 +16,10 @@
  *
  * A god gift (Rules tab) hands a people its next invention at once.
  */
+import { realmIds } from './realms';
 import { researchBonus } from './wonders';
 import { celebrate } from './culture';
-import { has, hasPower, PEOPLES, stage, stat, type Human, type People } from './agents';
+import { has, hasPower, stage, stat, type Human, type People } from './agents';
 import type { Sim } from './sim';
 import { peopleBelieves } from './religion';
 import { cultureResearch } from './society';
@@ -175,7 +176,7 @@ export function researchRate(sim: Sim, p: People): number {
 
 /** Once a second: research moves on, and inventions are made. */
 export function researchTick(sim: Sim) {
-  for (const p of PEOPLES) {
+  for (const p of realmIds()) {
     const next = nextInvention(sim, p);
     const rate = researchRate(sim, p);
     if (!rate) continue;

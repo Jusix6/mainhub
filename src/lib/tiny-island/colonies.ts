@@ -17,6 +17,8 @@
  *    over -20, no war, for four years running). Else it may come to war, and a
  *    conquered islander place joins the winners the usual way.
  */
+import { secede } from './realm-life';
+import { isNative, isRealm } from './realms';
 import { stage, type Human, type People } from './agents';
 import { techOf } from './inventions';
 import type { Sim } from './sim';
@@ -121,20 +123,22 @@ export function independenceOver(sim: Sim, a: Village | undefined, b: Village | 
       sim.chronicle.add({ year: sim.year, kind: 'colonyBack', a: { id: 0, name: rebel.name, people: rebel.people }, v: rebel.name, w: mother.name, x: rebel.x, y: rebel.y });
     } else {
       sim.chronicle.add({ year: sim.year, kind: 'independent', a: { id: 0, name: rebel.name, people: rebel.people }, v: rebel.name, w: mother.name, x: rebel.x, y: rebel.y });
+      secede(sim, rebel);
     }
   }
 }
 
-/** The islanders join a friendly people that settled on their island. */
+/** The islanders (a native realm, Update 5) join a friendly realm that settled on their island. */
 function islanders(sim: Sim) {
   const world = sim.world;
   for (const v of sim.villages) {
-    if (v.ruin || v.people !== 'islanders') continue;
+    if (v.ruin || !isNative(v.people)) continue;
+    const natives = v.people;
     const land = world.landAt(v.x, v.y);
     // Neighbours on their island who are not hostile, or good friends from over the sea (trade ships lift the mood)
-    const neighbours = sim.villages.filter((o) => !o.ruin && o.people !== 'islanders' && world.landAt(o.x, o.y) === land).map((o) => o.people);
-    const friends = [...new Set(sim.villages.filter((o) => !o.ruin && o.people !== 'islanders').map((o) => o.people))].filter((p) => moodOf(sim, p, 'islanders') >= 40);
-    const friend = [...neighbours.filter((p) => moodOf(sim, p, 'islanders') > -20), ...friends].find((p) => !warBetween(sim, p, 'islanders'));
+    const neighbours = sim.villages.filter((o) => !o.ruin && !isNative(o.people) && isRealm(o.people) && world.landAt(o.x, o.y) === land).map((o) => o.people);
+    const friends = [...new Set(sim.villages.filter((o) => !o.ruin && !isNative(o.people) && isRealm(o.people)).map((o) => o.people))].filter((p) => moodOf(sim, p, natives) >= 40);
+    const friend = [...neighbours.filter((p) => moodOf(sim, p, natives) > -20), ...friends].find((p) => !warBetween(sim, p, natives));
     if (!friend) {
       v.joinWatch = 0;
       continue;

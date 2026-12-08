@@ -5,8 +5,9 @@
  * then people, animals, graves and puffs, the brush outline and the glow of
  * windows and fires go on top (no nights since Update 3). Figures are tiny pixel sprites drawn from strings.
  */
+import { colorOf, isRealm, type Style, styleOf } from './realms';
 import { brushTiles, type BrushShape } from './brush';
-import { GREY_HAIR, hasPower, PEOPLE_COLORS, stage, type Agent, type Human, type Look, type People, type Power, type Thought } from './agents';
+import { GREY_HAIR, hasPower, stage, type Agent, type Human, type Look, type People, type Power, type Thought } from './agents';
 import type { Camera } from './camera';
 import { COLORS, paintTile, prepareLook, treeOf } from './tiles';
 import { Sky } from './sky';
@@ -47,14 +48,14 @@ const SLEEP = ['ohsccppo', 'ohsccppd', '.oooooo.'];
 /** People are drawn at half a world pixel per figure pixel; the full figure shows from this zoom on. */
 const FIGURE_SCALE = 0.5;
 const FINE_ZOOM = 2;
-/** Far away: little figures of the same size (h hair, s skin, c/p clothes, d shoes). */
-const FAR_MAN = ['.hh.', '.ss.', 'cccc', '.cc.', '.dd.'];
-const FAR_MAN_WALK = ['.hh.', '.ss.', 'cccc', '.cc.', 'd..d'];
-const FAR_WOMAN = ['.hh.', 'hss.', 'cccc', 'cccc', '.dd.'];
-const FAR_WOMAN_WALK = ['.hh.', 'hss.', 'cccc', 'cccc', 'd..d'];
+/** Far away: little figures of the same size (h hair, s skin, j the realm's colour across the shoulders, c/p clothes, d shoes). */
+const FAR_MAN = ['.hh.', '.ss.', 'jjjj', '.cc.', '.dd.'];
+const FAR_MAN_WALK = ['.hh.', '.ss.', 'jjjj', '.cc.', 'd..d'];
+const FAR_WOMAN = ['.hh.', 'hss.', 'jjjj', 'cccc', '.dd.'];
+const FAR_WOMAN_WALK = ['.hh.', 'hss.', 'jjjj', 'cccc', 'd..d'];
 const FAR_CHILD = ['hh', 'cc', 'dd'];
 const FAR_CHILD_WALK = ['hh', 'cc', 'd.'];
-const FAR_SLEEP = ['hsccp'];
+const FAR_SLEEP = ['hsjcp'];
 const SHEEP = ['.wwww..', 'wwwwwkk', 'wwwwwkk', '.wwwww.', '.k...k.'];
 const SHEEP_COLORS = { w: '#ffffff', k: '#313638' };
 const CHICKEN = ['..r.', '.wwy', 'www.', '.y..'];
@@ -249,9 +250,11 @@ const JOB_TOOL: Record<string, Tool> = {
   priest: 'book',
   missionary: 'book',
 };
-/** The pattern of each people's clothes and the headwear some of them wear. */
-const PEOPLE_PATTERN: Record<People, Pattern> = { coast: 'stripes', forest: 'cloak', mountain: 'fur', steppe: 'leather', islanders: 'linen' };
-const PEOPLE_HAT: Record<People, [Hat, number]> = { coast: ['band', 0.35], forest: ['hood', 0.4], mountain: ['fur', 0.5], steppe: ['fur', 0.3], islanders: ['flower', 0.5] };
+/** The pattern of each style's clothes and the headwear some of them wear (Update 5: worn by the members of a realm of that style). */
+const STYLE_PATTERN: Record<Style, Pattern> = { coast: 'stripes', forest: 'cloak', mountain: 'fur', steppe: 'leather', islanders: 'linen' };
+const STYLE_HAT: Record<Style, [Hat, number]> = { coast: ['band', 0.35], forest: ['hood', 0.4], mountain: ['fur', 0.5], steppe: ['fur', 0.3], islanders: ['flower', 0.5] };
+/** Update 5: everyone's own clothes, plain colours that never look like a realm's. */
+const CLOTHES = ['#ab947a', '#966c6c', '#7f708a', '#625565', '#92a984', '#547e64', '#b2ba90', '#694f62', '#9e4539', '#cd683d', '#676633', '#374e4a'];
 /** Outline of the main characters: a fine light rim instead of the dark one. */
 const DARK_RIM = '#2e222f';
 const LIGHT_RIM = '#fbff86';
@@ -286,8 +289,8 @@ function baseSpec(p: PersonLook, shown: 'child' | 'adult' | 'old', rank: { hat?:
   else if (look) hat = look.hat;
   else if (rank.robe) hat = 'none';
   else if (p.job === 'farmer' && (r >>> 8) % 2 === 0) hat = 'straw';
-  else {
-    const [kind, share] = PEOPLE_HAT[p.people];
+  else if (isRealm(p.people)) {
+    const [kind, share] = STYLE_HAT[styleOf(p.people)];
     if (((r >>> 10) % 100) / 100 < share && (kind !== 'flower' || p.female)) hat = kind;
   }
   if (shown === 'child' && hat !== 'flower') hat = 'none';
@@ -299,7 +302,8 @@ function baseSpec(p: PersonLook, shown: 'child' | 'adult' | 'old', rank: { hat?:
     hair,
     beard,
     hat,
-    pattern: rank.mail ? 'mail' : rank.robe ? 'robe' : PEOPLE_PATTERN[p.people],
+    pattern: rank.mail ? 'mail' : rank.robe ? 'robe' : isRealm(p.people) ? STYLE_PATTERN[styleOf(p.people)] : 'plain',
+    sash: isRealm(p.people) && shown !== 'child',
     tool: null,
     pose: 'stand',
     frame: 0,
@@ -309,14 +313,15 @@ function baseSpec(p: PersonLook, shown: 'child' | 'adult' | 'old', rank: { hat?:
 const colorCache = new Map<string, Record<string, string>>();
 /** The colours of a figure: skin, hair, clothes, outline and blade on top of the fixed ones. */
 function figureColors(p: PersonLook, shown: 'child' | 'adult' | 'old', rim: string, blade: string): Record<string, string> {
-  const people = PEOPLE_COLORS[p.people];
-  const cloth = p.look?.cloth ?? people.cloth;
-  const dark = p.look?.cloth ? darker(cloth) : people.dark;
+  // Update 5: own clothes for everyone (or the editor's colour), the realm shows in the sash
+  const realm = colorOf(p.people);
+  const cloth = p.look?.cloth ?? CLOTHES[(looksHash(typeof p.id === 'number' ? p.id : 0) >>> 18) % CLOTHES.length];
+  const dark = darker(cloth);
   const hair = shown === 'old' ? GREY_HAIR : p.hair;
-  const key = `${p.skin}${hair}${cloth}${dark}${rim}${blade}`;
+  const key = `${p.skin}${hair}${cloth}${dark}${rim}${blade}${realm.cloth}`;
   let c = colorCache.get(key);
   if (!c) {
-    c = { ...FIGURE_COLORS, o: rim, s: pal(p.skin), e: '#2e222f', h: pal(hair), c: pal(cloth), p: pal(dark), d: '#4c3e24', z: blade };
+    c = { ...FIGURE_COLORS, o: rim, s: pal(p.skin), e: '#2e222f', h: pal(hair), c: pal(cloth), p: pal(dark), d: '#4c3e24', z: blade, j: pal(realm.cloth) };
     colorCache.set(key, c);
   }
   return c;
@@ -446,7 +451,7 @@ export class Renderer {
   private drawLand(cam: Camera, sim: Sim) {
     const world = this.world;
     const strong = this.borders === 'strong';
-    const key = `${world.uid}|${world.ownerVersion}|${sim.claimsVersion}|${this.borders}|${sim.villages.map((v) => v.people[0]).join('')}`;
+    const key = `${world.uid}|${world.ownerVersion}|${sim.claimsVersion}|${this.borders}|${sim.villages.map((v) => v.people).join(',')}`;
     if (key !== this.landKey || !this.landLines) {
       this.landKey = key;
       this.buildLand(sim, strong);
@@ -458,17 +463,17 @@ export class Renderer {
     ctx.globalAlpha = strong ? 0.75 : 0.5;
     ctx.lineWidth = 1;
     for (const h of lines.hatch) {
-      ctx.strokeStyle = PEOPLE_COLORS[h.people].dark;
+      ctx.strokeStyle = colorOf(h.people).dark;
       ctx.stroke(h.path);
     }
     // The border in the people's colour on a dark edge, so it shows on grass and forest alike
     ctx.globalAlpha = strong ? 1 : 0.85;
     for (const [p, path] of lines.thin) {
       ctx.lineWidth = strong ? 2.2 : 1.6;
-      ctx.strokeStyle = PEOPLE_COLORS[p].dark;
+      ctx.strokeStyle = colorOf(p).dark;
       ctx.stroke(path);
       ctx.lineWidth = strong ? 1.1 : 0.7;
-      ctx.strokeStyle = PEOPLE_COLORS[p].cloth;
+      ctx.strokeStyle = colorOf(p).cloth;
       ctx.stroke(path);
     }
     ctx.lineWidth = strong ? 3 : 2;
@@ -525,7 +530,7 @@ export class Renderer {
         if (p) {
           let c = rgb.get(p);
           if (!c) {
-            const hex = PEOPLE_COLORS[p].cloth;
+            const hex = colorOf(p).cloth;
             c = [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
             rgb.set(p, c);
           }
@@ -731,7 +736,7 @@ export class Renderer {
     for (const v of sim.villages) {
       if (v.merged) continue;
       if (!visible({ x: v.x + 0.5, y: v.y + 0.5 }) && !v.houses.some((h) => visible({ x: h.x + 0.5, y: h.y + 0.5 }))) continue;
-      const cloth = PEOPLE_COLORS[v.people];
+      const cloth = colorOf(v.people);
       const roof = { r: cloth.cloth, R: cloth.dark };
       const cx = v.x * TILE + 4;
       const cy = v.y * TILE + 4;
@@ -862,7 +867,7 @@ export class Renderer {
     const key = `${people}|${drawn ? 1 : 0}|${ruin ? 1 : 0}`;
     let out = this.buildingPalettes.get(key);
     if (out) return out;
-    const cloth = PEOPLE_COLORS[people];
+    const cloth = colorOf(people);
     const { wood, stone } = materials(people);
     // The new buildings (house-art.ts) use their own letters; the older ones get the people's wood and stone
     out = drawn ? buildingColors(people) : { ...BUILDING_COLORS, w: wood.w, W: wood.W, g: stone.w, G: stone.W, r: cloth.cloth, R: cloth.dark };
@@ -874,7 +879,7 @@ export class Renderer {
   /** One building of a place, with its lights, smoke, sparks and flags. */
   private building(sim: Sim, v: Village, b: Building, capital: boolean) {
     const ctx = this.ctx;
-    const cloth = PEOPLE_COLORS[v.people];
+    const cloth = colorOf(v.people);
     const px = b.x * TILE + 4;
     let py = b.y * TILE + 8 - this.effects.hop(b.x, b.y);
     // Castles and pens are drawn in their own way (Update 3)
@@ -976,7 +981,8 @@ export class Renderer {
       return;
     }
     const p = v.people;
-    const stilts = h.level >= 1 && p !== 'steppe' && ((p === 'islanders' && h.level === 1) || ((p === 'coast' || p === 'islanders') && this.byWater(sim, h.x, h.y)));
+    const st = styleOf(p);
+    const stilts = h.level >= 1 && st !== 'steppe' && ((st === 'islanders' && h.level === 1) || ((st === 'coast' || st === 'islanders') && this.byWater(sim, h.x, h.y)));
     const art = houseArt(p, h.level, variant, stilts);
     this.figure(art.rows, art.colors, px, py, false, BIG, true);
     const left = Math.round(px - art.rows[0].length / 2);
@@ -1385,7 +1391,7 @@ export class Renderer {
         const by = Math.floor(b / w.w) * TILE + 4;
         return { x: ax + (bx - ax) * f, y: ay + (by - ay) * f };
       };
-      const c = PEOPLE_COLORS[t.people];
+      const c = colorOf(t.people);
       for (let k = 2; k >= 0; k--) {
         const p = at(t.pos - t.dir * k * 1.1);
         const x = Math.round(p.x);
@@ -1425,7 +1431,7 @@ export class Renderer {
     const ctx = this.ctx;
     const r = (livingRadius(v) + 1) * TILE;
     const castle = knows(sim, v.people, 'castle');
-    const style = castle ? 'castle' : v.people === 'steppe' || ageIndex(sim, v.people) < 2 ? 'palisade' : 'stone';
+    const style = castle ? 'castle' : styleOf(v.people) === 'steppe' || ageIndex(sim, v.people) < 2 ? 'palisade' : 'stone';
     // Only on the place's own (or free) land, never on mountains or in the water: no walls
     // through a neighbour's town or up a mountain (Update 3)
     const w = sim.world;
@@ -1665,7 +1671,7 @@ export class Renderer {
       ctx.fillRect(x0 + 2 * dpr, y0 + h - 4 * dpr, w - 4 * dpr, 2 * dpr);
       ctx.fillStyle = '#4c3e24';
       ctx.fillRect(x0 + 6 * dpr - dpr, sy - dot / 2 + 1.5 * dpr - dpr, dot - 3 * dpr + 2 * dpr, dot - 3 * dpr + 2 * dpr);
-      ctx.fillStyle = v.ruin ? '#9babb2' : PEOPLE_COLORS[v.people].cloth;
+      ctx.fillStyle = v.ruin ? '#9babb2' : colorOf(v.people).cloth;
       ctx.fillRect(x0 + 6 * dpr, sy - dot / 2 + 1.5 * dpr, dot - 3 * dpr, dot - 3 * dpr);
       ctx.fillStyle = '#313638';
       ctx.fillText(text, sx + dot / 2 + 1 * dpr, sy + dpr);
@@ -1768,7 +1774,7 @@ export class Renderer {
     // World wonders (phase H), finished, rising or left in ruins
     for (const w of sim.wonders) {
       if (!visible({ x: w.x + 2, y: w.y + 2 })) continue;
-      const c = PEOPLE_COLORS[w.people];
+      const c = colorOf(w.people);
       drawWonder(ctx, w.kind, w.x * TILE, w.y * TILE, { t: sim.time, cloth: c.cloth, dark: c.dark, progress: progressOf(w), ruin: !!w.ruin, beam: Math.sin(sim.time * 0.8 + w.x) > 0.6, hero: w.hero });
       if (w.finished !== undefined && !w.ruin && (w.kind === 'lighthouse' || w.kind === 'cathedral' || w.kind === 'library')) {
         this.lights.push([w.x * TILE + 16, w.y * TILE + (w.kind === 'lighthouse' ? -7 : 18), w.kind === 'lighthouse' ? 2 : 1]);
@@ -1923,7 +1929,7 @@ export class Renderer {
   /** A ship: hull, sails in the colours of its people, a wake when it moves, damage as a little bar. */
   private ship(ship: Ship, sim: Sim) {
     const ctx = this.ctx;
-    const cloth = PEOPLE_COLORS[ship.people];
+    const cloth = colorOf(ship.people);
     const bob = Math.round(Math.sin(sim.time * 2.2 + ship.id) * 0.6);
     const px = ship.x * TILE;
     const py = ship.y * TILE + 3 + bob;
@@ -2084,7 +2090,7 @@ export class Renderer {
   private fineHuman(h: Human, sim: Sim, px: number, py: number, flip: boolean, boat: { x: number; y: number } | null, mounted: boolean, ax: number, ay: number) {
     const age = stage(h, sim.time);
     const shown = age === 'old' && hasPower(h, 'eternalYouth') ? 'adult' : age;
-    const cloth = PEOPLE_COLORS[h.people];
+    const cloth = colorOf(h.people);
     const ctx = this.ctx;
     const king = this.kings.has(h.id);
     const hero = king || h.custom || h.prophet !== undefined || sim.favorites.has(h.id) || this.generals.has(h.id) || (h.kills ?? 0) >= 6 || (h.saves ?? 0) >= BALANCE.disasters.heroSaves;

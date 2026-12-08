@@ -5,7 +5,8 @@
  * or the whole book to save. The text comes from pieces in ui.ts with the
  * real names, places and numbers of the chapter (book.ts keeps them).
  */
-import { PEOPLE_COLORS, type People } from './agents';
+import { colorOf, REALM_COLORS } from './realms';
+import { type People } from './agents';
 import { current, heroOf, mapOf, topEvent, unpackMap, type WorldBook, type BookEvent, type BookPerson, type Chapter } from './book';
 import type { CastRole } from './narrator';
 import { roman } from './panels';
@@ -264,7 +265,8 @@ export function paintMap(canvas: HTMLCanvasElement, map: string, w: number, scal
   for (let y = y0; y <= y1; y++)
     for (let x = x0; x <= x1; x++) {
       const c = cells[y * w + x] ?? '.';
-      ctx.fillStyle = MAP_COLORS[c] ?? PEOPLE_COLORS[LETTER[c] ?? 'islanders'].cloth;
+      // Update 5: A–L are realm colours; c/f/m/s/i the old peoples of older books
+      ctx.fillStyle = MAP_COLORS[c] ?? (c >= 'A' && c <= 'L' ? REALM_COLORS[c.charCodeAt(0) - 65].cloth : colorOf(LETTER[c] ?? 'islanders').cloth);
       ctx.fillRect((x - x0) * scale, (y - y0) * scale, scale, scale);
     }
 }

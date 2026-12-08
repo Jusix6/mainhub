@@ -9,7 +9,8 @@
  * village) or empty (then it falls into ruins, which others can resettle).
  */
 import { onWonder, projectOf } from './wonders';
-import { stat, hasPower, ageOf, has, PERKS, stage, type Human, type People } from './agents';
+import { stat, hasPower, ageOf, has, stage, YEAR, type Human, type People } from './agents';
+import { FIRST_TRADITION, foundRealm, isRealm, perksFor, styleOf, WANDERER, type Perks, type Style, type Tradition } from './realms';
 import { villageName } from './names';
 import type { Sim } from './sim';
 import { assignJobs } from './jobs';
@@ -54,6 +55,10 @@ export interface Village {
   id: number;
   name: string;
   people: People;
+  /** Update 5, phase C: what the place is known for (realms.ts), won by what it does. */
+  traditions?: Tradition[];
+  /** Work done towards the traditions (`traditionTick`), a slowly fading count per tradition. */
+  craft?: Partial<Record<Tradition, number>>;
   /** The square (tile). */
   x: number;
   y: number;
@@ -149,6 +154,12 @@ export const FOUND_SIZE = 4;
 const RADIUS = 8;
 
 export const villageOf = (h: Human, sim: Sim) => (h.village === undefined ? undefined : sim.villages.find((v) => v.id === h.village));
+
+/** Is a place known for this (Update 5, realms.ts)? */
+export const hasTradition = (v: Village | undefined, t: Tradition) => !!v?.traditions?.includes(t);
+
+/** What someone is good at: the traditions of their place (Update 5; wanderers have none). */
+export const perksOf = (sim: Sim, h: Human): Perks => perksFor(villageOf(h, sim)?.traditions);
 
 const isAdult = (h: Human, sim: Sim) => stage(h, sim.time) !== 'child';
 
@@ -283,6 +294,10 @@ export function settle(sim: Sim) {
   const homeless = sim.humans.filter((h) => h.village === undefined && !h.dead);
   for (const h of homeless) {
     if (h.village !== undefined) continue;
+    if (!isRealm(h.people)) {
+      wander(h, homeless, sim);
+      continue;
+    }
     const near = sim.villages.find((v) => !v.ruin && v.people === h.people && Math.hypot(v.x - h.x, v.y - h.y) < 12 && sim.world.sameLand(v.x, v.y, h.x, h.y));
     if (near) {
       join(h, near, sim);
@@ -291,29 +306,130 @@ export function settle(sim: Sim) {
     }
     const group = homeless.filter((o) => o.village === undefined && o.people === h.people && Math.hypot(o.x - h.x, o.y - h.y) < RADIUS);
     if (group.filter((o) => isAdult(o, sim)).length < FOUND_SIZE - 1 || group.length < FOUND_SIZE) continue;
-    const cx = Math.round(group.reduce((s, o) => s + o.x, 0) / group.length);
-    const cy = Math.round(group.reduce((s, o) => s + o.y, 0) / group.length);
-    if (sim.villages.some((v) => !v.ruin && Math.hypot(v.x - cx, v.y - cy) < 14)) continue;
-    // Not on land of another people (Update 3)
-    if (foreignLand(sim, h.people, cx, cy)) continue;
-    const ruin = sim.villages.find((v) => v.ruin && Math.hypot(v.x - cx, v.y - cy) < 12);
-    let v: Village;
-    if (ruin) {
-      v = ruin;
-      v.ruin = false;
-      v.people = h.people;
-      v.food = Math.max(v.food, 2);
-      sim.chronicle.add({ year: sim.year, kind: 'resettle', a: refOf(h), v: v.name, x: v.x, y: v.y });
-    } else {
-      const spot = freeSpot(sim, cx, cy, 0, 3) ?? { x: Math.floor(h.x), y: Math.floor(h.y) };
-      v = newVillage(sim, h.people, spot.x, spot.y);
-      sim.chronicle.add({ year: sim.year, kind: 'village', a: refOf(h), v: v.name, x: v.x, y: v.y });
-    }
-    for (const o of group) {
-      join(o, v, sim);
-      story(o, sim, 'founded', v.name);
+    const spot = foundingSpot(sim, h.people, group);
+    if (!spot) continue;
+    found(sim, h, group, spot, h.people);
+  }
+}
+
+/** The middle of a group, if a place may be founded there (room, not on land of another realm). */
+function foundingSpot(sim: Sim, people: People, group: Human[]) {
+  const cx = Math.round(group.reduce((s, o) => s + o.x, 0) / group.length);
+  const cy = Math.round(group.reduce((s, o) => s + o.y, 0) / group.length);
+  if (sim.villages.some((v) => !v.ruin && Math.hypot(v.x - cx, v.y - cy) < 14)) return null;
+  // Not on land of another people (Update 3)
+  if (foreignLand(sim, people, cx, cy)) return null;
+  return { cx, cy };
+}
+
+/** A group founds a place (or moves into ruins close by). */
+function found(sim: Sim, h: Human, group: Human[], { cx, cy }: { cx: number; cy: number }, people: People): Village {
+  const ruin = sim.villages.find((v) => v.ruin && Math.hypot(v.x - cx, v.y - cy) < 12);
+  let v: Village;
+  if (ruin) {
+    v = ruin;
+    v.ruin = false;
+    v.people = people;
+    v.food = Math.max(v.food, 2);
+    sim.chronicle.add({ year: sim.year, kind: 'resettle', a: refOf(h), v: v.name, x: v.x, y: v.y });
+  } else {
+    const spot = freeSpot(sim, cx, cy, 0, 3) ?? { x: Math.floor(h.x), y: Math.floor(h.y) };
+    v = newVillage(sim, people, spot.x, spot.y);
+    if (isRealm(people)) v.traditions = [FIRST_TRADITION[styleOf(people)]];
+    sim.chronicle.add({ year: sim.year, kind: 'village', a: refOf(h), v: v.name, x: v.x, y: v.y });
+  }
+  for (const o of group) {
+    join(o, v, sim);
+    story(o, sim, 'founded', v.name);
+  }
+  return v;
+}
+
+/**
+ * Update 5, phase C: wanderers (people without a realm). Four or more who
+ * stay together for a while found a place and with it a new realm; few of
+ * them, or those close to a place, join it after a while; and whoever wanders
+ * alone for years settles in the nearest place on their land.
+ */
+function wander(h: Human, homeless: Human[], sim: Sim) {
+  const R = BALANCE.realms;
+  h.roamSince ??= sim.time;
+  const roamed = sim.time - h.roamSince;
+  const group = homeless.filter((o) => o.village === undefined && !isRealm(o.people) && Math.hypot(o.x - h.x, o.y - h.y) < RADIUS);
+  const together = group.filter((o) => sim.time - (o.roamSince ?? sim.time) >= R.settleAfter * YEAR);
+  if (together.length >= FOUND_SIZE && together.filter((o) => isAdult(o, sim)).length >= FOUND_SIZE - 1) {
+    const spot = foundingSpot(sim, WANDERER, together);
+    if (spot) {
+      const realm = foundRealm(sim.rand, sim.year, { style: styleOfLand(sim, spot.cx, spot.cy), founder: h.id });
+      if (realm) {
+        for (const o of together) becomeOf(o, realm.id, sim);
+        const v = found(sim, h, together, spot, realm.id);
+        v.leader = h.id;
+        sim.chronicle.add({ year: sim.year, kind: 'realmFounded', a: refOf(h), v: v.name, p: realm.id, x: v.x, y: v.y });
+        return;
+      }
+      // All twelve colours taken: no new realm, they join a place instead
+      if (joinNearest(h, sim, Infinity)) return;
     }
   }
+  // A group with room to found waits until it has been together long enough
+  if (roamed < R.loneYears * YEAR && group.length >= FOUND_SIZE && foundingSpot(sim, WANDERER, group)) return;
+  // Close to a place (or alone for years): they join it
+  joinNearest(h, sim, roamed >= R.loneYears * YEAR ? Infinity : roamed >= R.settleAfter * YEAR ? R.joinRange : 0);
+}
+
+/** Someone now belongs to another realm (or becomes a wanderer again). */
+export function switchPeople(h: Human, people: People, sim: Sim) {
+  h.people = people;
+  h.roamSince = isRealm(people) ? undefined : sim.time;
+  sim.applyHealth(h);
+  const r = sim.registry.get(h.id);
+  if (r) r.people = people;
+}
+
+/** A wanderer becomes one of a realm (with their small children). */
+function becomeOf(h: Human, people: People, sim: Sim) {
+  switchPeople(h, people, sim);
+  for (const id of h.children) {
+    const c = sim.byId(id) as Human | undefined;
+    if (c && !c.dead && c.village === undefined && !isRealm(c.people) && stage(c, sim.time) === 'child') switchPeople(c, people, sim);
+  }
+}
+
+/** A wanderer joins the nearest place on their land within `range`. */
+function joinNearest(h: Human, sim: Sim, range: number): boolean {
+  if (range <= 0) return false;
+  let best: Village | undefined;
+  let bestD = range;
+  for (const v of sim.villages) {
+    if (v.ruin || !sim.world.sameLand(v.x, v.y, h.x, h.y)) continue;
+    const d = Math.hypot(v.x - h.x, v.y - h.y);
+    if (d < bestD) {
+      bestD = d;
+      best = v;
+    }
+  }
+  if (!best) return false;
+  becomeOf(h, best.people, sim);
+  join(h, best, sim);
+  story(h, sim, 'joined', best.name);
+  return true;
+}
+
+/** The look of a new realm from the land it is founded on. */
+function styleOfLand(sim: Sim, cx: number, cy: number): Style {
+  const n = { water: 0, forest: 0, mountain: 0 };
+  for (let dy = -6; dy <= 6; dy++)
+    for (let dx = -6; dx <= 6; dx++) {
+      const t = sim.world.get(cx + dx, cy + dy);
+      if (t === T.DEEP || t === T.SHALLOW) n.water++;
+      else if (t === T.FOREST) n.forest++;
+      else if (t === T.MOUNTAIN) n.mountain++;
+    }
+  if (n.mountain >= 12) return 'mountain';
+  if (n.water >= 25) return 'coast';
+  if (n.forest >= 20) return 'forest';
+  return 'steppe';
 }
 
 /**
@@ -396,7 +512,7 @@ export function villageThink(v: Village, sim: Sim) {
 
   // Start building when the materials are there
   if (!v.site && next && cost) {
-    const stoneCost = v.people === 'mountain' ? Math.ceil(cost.stone * 0.7) : cost.stone;
+    const stoneCost = hasTradition(v, 'stonemasons') ? Math.ceil(cost.stone * 0.7) : cost.stone;
     if (v.wood >= cost.wood && v.stone >= stoneCost) {
       // A castle finds its hill now; without room it waits for the next try
       const spot = next.kind === 'castle' ? bigSpot(v, sim, 2, livingRadius(v) + 3, livingRadius(v) + 16, castleBonus(v, sim)) : next;
@@ -496,8 +612,8 @@ function plan(v: Village, sim: Sim, members: Human[], grownUps: number): Omit<Si
   if (tent) return { x: tent.x, y: tent.y, level: 1, house: tent };
   // Stone houses and town houses need masonry
   if (!masonry) return null;
-  const wooden = nearestHouse(v, 1, v.people === 'mountain' ? Infinity : livingRadius(v) * BALANCE.roads.stoneQuarter);
-  if (wooden && (v.people === 'mountain' || members.length >= 8)) return { x: wooden.x, y: wooden.y, level: 2, house: wooden };
+  const wooden = nearestHouse(v, 1, hasTradition(v, 'stonemasons') ? Infinity : livingRadius(v) * BALANCE.roads.stoneQuarter);
+  if (wooden && (hasTradition(v, 'stonemasons') || members.length >= 8)) return { x: wooden.x, y: wooden.y, level: 2, house: wooden };
   // Cities build town houses with two floors
   const stone = tierOf(v) === 'city' ? nearestHouse(v, 2, livingRadius(v) * BALANCE.roads.richQuarter) : undefined;
   if (stone) return { x: stone.x, y: stone.y, level: 3, house: stone };
@@ -706,9 +822,8 @@ function farSpot(v: Village, sim: Sim, grab = false) {
   return null;
 }
 
-/** How long one load takes to gather, by resource and people. */
-export function gatherTime(res: 'food' | 'wood' | 'stone', source: 'berries' | 'fish' | 'tree' | 'rock', people: People) {
-  const perks = PERKS[people];
+/** How long one load takes to gather, by resource and the gatherer's perks (`perksOf`). */
+export function gatherTime(res: 'food' | 'wood' | 'stone', source: 'berries' | 'fish' | 'tree' | 'rock', perks: Perks) {
   if (source === 'fish') return 3 / perks.fish;
   if (source === 'tree') return 3 / perks.wood;
   if (source === 'rock') return 4 / perks.stone;

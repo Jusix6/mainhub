@@ -4,6 +4,7 @@
  * what is going on (animals in a pen, books in a library, the last trade of a
  * market …). Building sites and world wonders too.
  */
+import { colorOf, styleOf } from './realms';
 import { stage, type Human, type People } from './agents';
 import type { Sim } from './sim';
 import { HALF_SIZE, type Building, type BuildingKind } from './town';
@@ -108,7 +109,7 @@ export function buildingHtml(c: BuildingCtx, ref: BuildingRef): string | null {
       <h2 class="ti-p__name">${esc(title.charAt(0).toUpperCase() + title.slice(1))}</h2>
       <button type="button" class="ti-p__close" data-p-close aria-label="×">×</button>
     </header>
-    ${v ? `<p class="ti-p__meta"><span class="ti-p__dot ti-dot--${people ?? v.people}"></span>${esc(S.of).replace('{v}', c.village(v))}</p>` : ''}`;
+    ${v ? `<p class="ti-p__meta"><span class="ti-p__dot" style="background:${colorOf(people ?? v.people).cloth}"></span>${esc(S.of).replace('{v}', c.village(v))}</p>` : ''}`;
   const line = (icon: string, html: string) => `<p class="ti-v__line">${icon} ${html}</p>`;
   const names = (list: Human[]) => list.map((h) => c.person(h.id)).join(', ');
 
@@ -137,7 +138,7 @@ export function buildingHtml(c: BuildingCtx, ref: BuildingRef): string | null {
   if (ref.kind === 'house') {
     const house = v.houses.find((h) => h.x === ref.x && h.y === ref.y);
     if (!house) return null;
-    const title = (v.people === 'steppe' && house.level <= 1 ? S.yurts : S.houses)[house.level] ?? S.houses[0];
+    const title = (styleOf(v.people) === 'steppe' && house.level <= 1 ? S.yurts : S.houses)[house.level] ?? S.houses[0];
     const owners = house.owners.map((id) => sim.byId(id) as Human | undefined).filter((h): h is Human => !!h);
     const kids = members.filter((h) => stage(h, sim.time) === 'child' && h.parents.some((p) => house.owners.includes(p)));
     const upgrade = v.site?.house === house ? line('🏗️', esc(S.site.replace('{b}', (S.houses[v.site.level] ?? '').toLowerCase()).replace('{n}', String(Math.floor((v.site.done / Math.max(1, v.site.needed)) * 100))))) : '';

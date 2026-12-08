@@ -9,8 +9,8 @@
  * Needs go from 0 (desperate) to 100 (fine), so `100 - need` is the urge.
  */
 import { onBrawlEnd, revengeTarget } from './drama';
-import { approach, dist, FOOD_VALUE, goTo, has, PERKS, randomSpot, stage, stat, tileOf, walk, type Animal, type Human, type Resource, type Task, type TaskKind } from './agents';
-import { buildStep, gatherTime, villageOf, type Village } from './villages';
+import { approach, dist, FOOD_VALUE, goTo, has, randomSpot, stage, stat, tileOf, walk, type Animal, type Human, type Resource, type Task, type TaskKind } from './agents';
+import { buildStep, gatherTime, perksOf, villageOf, type Village } from './villages';
 import { FARM_TIME, farmSpot, HARVEST, jobUrge, smithTask, toolFactor, wearTools } from './jobs';
 import { hasBuilding } from './town';
 import { knows, progressWork } from './inventions';
@@ -466,7 +466,7 @@ function startGather(h: Human, sim: Sim): boolean {
     options.push({
       d: f.d * 1.2,
       go: () => {
-        setTask(h, newTask('gather', sim, f.x, f.y, { source: 'fish', work: gatherTime('food', 'fish', h.people) }));
+        setTask(h, newTask('gather', sim, f.x, f.y, { source: 'fish', work: gatherTime('food', 'fish', perksOf(sim, h)) }));
         return goTo(h, w, f.x, f.y);
       },
     });
@@ -666,22 +666,22 @@ function findSource(h: Human, sim: Sim, res: Resource, fishOnly = false, v?: Vil
       if (d > R || (best && d * minFactor >= best.d)) continue;
       const t = w.get(x, y);
       if (res === 'food') {
-        if (!fishOnly && w.bush[y * w.w + x] > 0 && (bf === 1 || !best || d * bf < best.d)) best = { x, y, d: d * bf, time: gatherTime('food', 'berries', h.people), source: 'berries' };
+        if (!fishOnly && w.bush[y * w.w + x] > 0 && (bf === 1 || !best || d * bf < best.d)) best = { x, y, d: d * bf, time: gatherTime('food', 'berries', perksOf(sim, h)), source: 'berries' };
         else if (w.isLand(t) && Number.isFinite(w.cost(x, y)) && fishAt(sim, x, y) >= 0) {
-          const time = gatherTime('food', 'fish', h.people);
+          const time = gatherTime('food', 'fish', perksOf(sim, h));
           // Fishing counts as a bit further, except for the coast people (and anyone with boats)
-          const dd = d * (PERKS[h.people].fish > 1 || knows(sim, h.people, 'boats') ? 0.8 : 1.3);
+          const dd = d * (perksOf(sim, h).fish > 1 || knows(sim, h.people, 'boats') ? 0.8 : 1.3);
           if (!best || dd < best.d) best = { x, y, d: dd, time, source: 'fish' };
         }
       } else if (res === 'wood') {
         // Trees in the village area are cleared first (Update 2)
         const home = v && Math.hypot(x - v.x, y - v.y) <= BALANCE.trees.villageClear;
         const dd = home ? d * BALANCE.trees.villageTreeFactor : d;
-        if (t === T.FOREST && (!best || dd < best.d)) best = { x, y, d: dd, time: gatherTime('wood', 'tree', h.people) };
+        if (t === T.FOREST && (!best || dd < best.d)) best = { x, y, d: dd, time: gatherTime('wood', 'tree', perksOf(sim, h)) };
       } else if (t === T.GRASS || t === T.SAND) {
         if ([w.get(x + 1, y), w.get(x - 1, y), w.get(x, y + 1), w.get(x, y - 1)].includes(T.MOUNTAIN)) {
           // Ore lies deeper: mining takes longer than breaking stone
-          best = { x, y, d, time: gatherTime('stone', 'rock', h.people) * (res === 'ore' ? 1.4 : 1) };
+          best = { x, y, d, time: gatherTime('stone', 'rock', perksOf(sim, h)) * (res === 'ore' ? 1.4 : 1) };
         }
       }
     }
@@ -745,7 +745,7 @@ export function actHuman(h: Human, sim: Sim, dt: number) {
   }
   if (sim.time > task.until) return end(h);
   const age = stage(h, sim.time);
-  const speed = (age === 'old' ? 0.7 : age === 'child' ? 0.8 : 1) * (h.energy <= 0 ? 0.6 : 1) * PERKS[h.people].speed;
+  const speed = (age === 'old' ? 0.7 : age === 'child' ? 0.8 : 1) * (h.energy <= 0 ? 0.6 : 1) * perksOf(sim, h).speed;
   const w = sim.world;
 
   switch (task.kind) {
@@ -860,7 +860,7 @@ export function actHuman(h: Human, sim: Sim, dt: number) {
           sim.shots.push({ x0: h.x, y0: h.y - 0.5, x1: enemy.x, y1: enemy.y - 0.3, born: sim.time, kind: SHOT_OF[h.unit] ?? 'arrow' });
           // Guns: a puff of smoke at the muzzle
           if (h.unit === 'musketeer' || h.unit === 'cannon') sim.puff(h.x + h.facing * 0.5, h.y - 0.5, h.unit === 'cannon' ? 5 : 2, ['#c7dcd0', '#ffffff', '#c7dcd0']);
-          if (sim.hit(h, enemy, 10 * PERKS[h.people].fight * unit.power * might(h), false, unit.pierce)) end(h);
+          if (sim.hit(h, enemy, 10 * perksOf(sim, h).fight * unit.power * might(h), false, unit.pierce)) end(h);
         }
         return;
       }
@@ -876,7 +876,7 @@ export function actHuman(h: Human, sim: Sim, dt: number) {
         const foeUnit = enemy.kind === 'human' ? (enemy as Human).unit : undefined;
         const kind = unit ? unit.power * (unit.vsRider && foeUnit && UNIT[foeUnit].mounted ? unit.vsRider : 1) : 1;
         const drill = (task.lethal && h.job === 'soldier' && hasBuilding(home, 'barracks') ? 1.15 : 1) * (task.lethal && (h.job === 'soldier' || h.unit) ? drillFactor(sim, h.people) : 1);
-        if (sim.hit(h, enemy, (people ? 8 : 10) * PERKS[h.people].fight * walled * weapon * kind * drill * might(h), people)) end(h);
+        if (sim.hit(h, enemy, (people ? 8 : 10) * perksOf(sim, h).fight * walled * weapon * kind * drill * might(h), people)) end(h);
       }
       return;
     }
@@ -918,7 +918,7 @@ export function actHuman(h: Human, sim: Sim, dt: number) {
         h.facing = prey.x > h.x ? 1 : -1;
         if (sim.time >= h.hitAt) {
           h.hitAt = sim.time + 0.8;
-          if (sim.hit(h, prey, 10 * PERKS[h.people].fight * might(h))) {
+          if (sim.hit(h, prey, 10 * perksOf(sim, h).fight * might(h))) {
             h.food += prey.kind === 'cow' ? 6 : prey.kind === 'sheep' ? 4 : 2;
             trespass(h, sim);
             end(h);
@@ -1166,7 +1166,7 @@ function actWork(h: Human, sim: Sim, task: Task, dt: number, speed: number) {
         w.crop[i] = 0;
         w.touch(i);
         // A granary keeps more of the harvest
-        n = HARVEST + (hasBuilding(v, 'granary') ? 2 : 0) + (hasBuilding(v, 'windmill') ? 2 : 0);
+        n = Math.round((HARVEST + (hasBuilding(v, 'granary') ? 2 : 0) + (hasBuilding(v, 'windmill') ? 2 : 0)) * perksOf(sim, h).farm);
       }
     } else if (task.res === 'food' && task.source === 'berries') {
       const i = task.ty * sim.world.w + task.tx;
@@ -1178,7 +1178,7 @@ function actWork(h: Human, sim: Sim, task: Task, dt: number, speed: number) {
       if (i >= 0) {
         w.fish[i]--;
         // With boats they row out and catch one more
-        n = (PERKS[h.people].fish > 1 ? 3 : 2) + (knows(sim, h.people, 'boats') ? 1 : 0) + (knows(sim, h.people, 'navigation') ? 1 : 0) + (believes(sim, h, 'sea') ? 1 : 0);
+        n = (perksOf(sim, h).fish > 1 ? 3 : 2) + (knows(sim, h.people, 'boats') ? 1 : 0) + (knows(sim, h.people, 'navigation') ? 1 : 0) + (believes(sim, h, 'sea') ? 1 : 0);
       }
     } else if (task.res === 'wood') {
       n = 2;
@@ -1188,7 +1188,7 @@ function actWork(h: Human, sim: Sim, task: Task, dt: number, speed: number) {
     } else if (task.res === 'stone') {
       n = 2;
     } else if (task.res === 'ore') {
-      n = (PERKS[h.people].stone > 1 ? 3 : 2) + (hasBuilding(v, 'factory') ? 1 : 0);
+      n = (perksOf(sim, h).stone > 1 ? 3 : 2) + (hasBuilding(v, 'factory') ? 1 : 0);
     }
     if (!n) return end(h);
     // The wheel: wood, stone and ore go home on a cart, twice as much

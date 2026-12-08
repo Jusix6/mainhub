@@ -18,6 +18,7 @@
  * Ships sail on deep and shallow water only (path.ts, mover 'ship'). Whoever
  * is on board (`h.aboard`) is off the map and only rides along.
  */
+import { isNative } from './realms';
 import { natureOf } from './saga';
 import { sailFactor } from './weather';
 import { stage, stat, type Human, type People } from './agents';
@@ -407,7 +408,7 @@ function voyages(sim: Sim) {
     if (!harbors.length) continue;
     const atSea = (kind: ShipKind) => sim.ships.some((s) => s.people === p && s.kind === kind);
     // The islanders stay a small people at home: they trade, but they do not explore, settle or send fleets
-    if (p === 'islanders') {
+    if (isNative(p)) {
       for (const v of harbors) if (canSail(sim, p, 'trader') && v.buildings.some((b) => b.kind === 'market') && !sim.ships.some((s) => s.home === v.id) && sim.rand() < 0.5) traderFrom(sim, v);
       continue;
     }

@@ -25,6 +25,8 @@ export interface FigureSpec {
   beard: boolean;
   hat: Hat;
   pattern: Pattern;
+  /** Update 5: a sash in the realm's colour (letter j) across the chest; wanderers have none. */
+  sash?: boolean;
   tool: Tool | null;
   pose: Pose;
   /** 0…3 (walk), 0…1 (everything else). */
@@ -79,6 +81,8 @@ export const FIGURE_COLORS: Record<string, string> = {
   b: '#4d65b4',
   u: '#4d9be6',
   x: '#313638',
+  /** The realm's colour (set per figure). */
+  j: '#ffffff',
 };
 
 /** Hand positions (inner coordinates, relative to the shoulder row S). */
@@ -191,7 +195,7 @@ const cache = new Map<string, Figure>();
 
 /** The composed figure for this spec (the same object every time). */
 export function composeFigure(spec: FigureSpec): Figure {
-  const key = `${spec.age}${spec.female ? 'f' : 'm'}${spec.build}${spec.hair}${spec.beard ? 'b' : ''}${spec.hat}${spec.pattern}${spec.tool ?? ''}${spec.pose}${spec.frame}`;
+  const key = `${spec.age}${spec.female ? 'f' : 'm'}${spec.build}${spec.hair}${spec.beard ? 'b' : ''}${spec.hat}${spec.pattern}${spec.sash ? 'j' : ''}${spec.tool ?? ''}${spec.pose}${spec.frame}`;
   let fig = cache.get(key);
   if (!fig) {
     fig = spec.age === 'child' ? child(spec) : grownUp(spec);
@@ -289,6 +293,8 @@ function grownUp(spec: FigureSpec): Figure {
     for (let x = 0; x <= 5; x++) up(x, S + 1, 'c');
   }
   pattern(spec.pattern, S, torsoRows, up);
+  // The realm's sash, from the right shoulder down to the left hip
+  if (spec.sash) for (let i = 0; i < torsoRows; i++) up(4 - i, S + i, 'j');
 
   /* head */
   const h0 = S - 3;

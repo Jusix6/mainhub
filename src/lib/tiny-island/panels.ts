@@ -4,6 +4,7 @@
  * times a second; the chronicle only when something new happened.
  * Clicking a name opens that person, clicking a chronicle entry jumps there.
  */
+import { colorOf, realmIds, realmName, styleOf } from './realms';
 import { ageOf, stage, stat, STATS, type Human, type People, type StoryEntry, type Trait } from './agents';
 import type { Camera } from './camera';
 import type { ChronicleEntry, Ref } from './chronicle';
@@ -20,7 +21,7 @@ import type { Village } from './villages';
 import { chartSvg, indexAt, tipText, CHART_W } from './stats';
 import { AGE_OF, COSTS, gift, INVENTIONS, nextInvention, researchRate, techOf, AGES, ageIndex, progressCost, type Invention } from './inventions';
 import { drawWonder } from './wonder-art';
-import { PEOPLE_COLORS, PEOPLES } from './agents';
+
 import { TILE } from './world';
 import { landShares } from './territory';
 import { religionById, SYMBOL_ICON } from './religion';
@@ -30,6 +31,7 @@ import { buildingHtml, type BuildingRef, type BuildingStrings } from './building
 export interface PanelStrings {
   age: string;
   peoples: Record<People, string>;
+  traditions?: Record<string, string>;
   traits: Record<Trait, string>;
   chronicle: {
     empty: string;
@@ -40,6 +42,11 @@ export interface PanelStrings {
     brawl: string;
     village: string;
     resettle: string;
+    realmFounded: string;
+    realmFell: string;
+    realmUnion: string;
+    secession: string;
+    tradition: string;
     leader: string;
     split: string;
     ruin: string;
@@ -293,7 +300,7 @@ export interface PanelStrings {
     epithets: Record<string, string>;
     titles: Record<'song' | 'mural' | 'statue', Record<string, string>>;
     adjectives: string[];
-    nouns: Record<People, string[]>;
+    nouns: Record<string, string[]>;
     icons: Record<'song' | 'mural' | 'statue', string>;
   };
   /** Update 3: profiles of houses and buildings, and animal names. */
@@ -658,6 +665,7 @@ export class Panels {
           S: this.S.village,
           esc,
           peoples: this.S.peoples,
+          traditions: this.S.traditions,
           tiers: this.S.tiers,
           jobs: this.S.jobs,
           buildings: this.S.buildings,
@@ -816,7 +824,7 @@ export class Panels {
         <h2 class="ti-p__name">${esc(h.name)}${h.surname ? ` <span class="ti-p__surname">${esc(h.surname)}</span>` : ''}</h2>
         <button type="button" class="ti-p__close" data-p-close aria-label="×">×</button>
       </header>
-      <p class="ti-p__meta"><span class="ti-p__dot ti-dot--${h.people}"></span>${esc(this.S.peoples[h.people])} · ${esc(sex)} · ${esc(this.S.age.replace('{n}', String(age)))}</p>
+      <p class="ti-p__meta"><span class="ti-p__dot" style="background:${colorOf(h.people).cloth}"></span>${esc(this.S.peoples[h.people])} · ${esc(sex)} · ${esc(this.S.age.replace('{n}', String(age)))}</p>
       ${realm ? `<p class="ti-p__royal">👑 ${esc(K.kingOf.replace('{r}', h.female ? K.queen : K.king).replace('{p}', this.S.peoples[realm.people]))} · ${esc(K.house.replace('{d}', realm.dynasty))}</p>` : ''}
       ${h.custom ? `<p class="ti-p__own">✦ ${esc(P.yours)}</p>` : ''}
       ${this.soldierLine(h)}
@@ -887,11 +895,6 @@ export class Panels {
     const key = `${this.sim.world.seed}:${h.length}:${last?.year}:${last ? Object.values(last.counts).join('-') : ''}:${this.statsHover}`;
     if (!force && key === this.statsKey) return;
     this.statsKey = key;
-    // The legend lists only the peoples that have lived here
-    this.root.querySelectorAll<HTMLElement>('[data-legend]').forEach((el) => {
-      const p = el.dataset.legend as keyof typeof this.S.peoples;
-      el.hidden = !h.some((snap) => snap.counts[p] > 0);
-    });
     const svg = chartSvg(h, this.S.peoples, this.S.chronicle.year, this.statsHover);
     box.innerHTML = svg || `<p class="ti-s__empty">${esc(this.S.statsEmpty)}</p>`;
     if (tip) {
@@ -965,7 +968,7 @@ export class Panels {
   private renderRelations() {
     const box = this.root.querySelector<HTMLElement>('[data-relations]');
     if (!box || box.closest('[hidden]')) return;
-    const present = PEOPLES.filter((p) => this.sim.villages.some((v) => !v.ruin && v.people === p));
+    const present = realmIds().filter((p) => this.sim.villages.some((v) => !v.ruin && v.people === p));
     const rows: string[] = [];
     for (let i = 0; i < present.length; i++) {
       for (let j = i + 1; j < present.length; j++) {
@@ -978,7 +981,7 @@ export class Panels {
         const word = m > 30 ? M.friendly : m > -30 ? M.neutral : m > -60 ? M.tense : M.hostile;
         const pct = (m + 100) / 2;
         rows.push(
-          `<li class="ti-r${war ? ' is-war' : ''}"><span class="ti-r__pair"><span class="ti-p__dot ti-dot--${a}"></span>${esc(this.S.peoples[a])} · <span class="ti-p__dot ti-dot--${b}"></span>${esc(this.S.peoples[b])}</span>` +
+          `<li class="ti-r${war ? ' is-war' : ''}"><span class="ti-r__pair"><span class="ti-p__dot" style="background:${colorOf(a).cloth}"></span>${esc(this.S.peoples[a])} · <span class="ti-p__dot" style="background:${colorOf(b).cloth}"></span>${esc(this.S.peoples[b])}</span>` +
             `<span class="ti-r__bar"><span style="left:${pct}%"></span></span><span class="ti-r__word">${war ? `⚔️ ${esc(this.S.rules.atWar)}${this.goalText(warObj!)}` : `${esc(word)} ${m > 0 ? '+' : ''}${m}`}${this.pactText(pairKey(a, b), allied(this.sim, a, b))}</span>` +
             // God gifts: peace for a war, an alliance for the others
             (war
@@ -997,7 +1000,7 @@ export class Panels {
       const vb = this.sim.villages.find((v) => v.id === w.vb);
       if (!va || !vb) continue;
       rows.push(
-        `<li class="ti-r is-war"><span class="ti-r__pair"><span class="ti-p__dot ti-dot--${va.people}"></span>${esc(va.name)} · ${esc(vb.name)}</span>` +
+        `<li class="ti-r is-war"><span class="ti-r__pair"><span class="ti-p__dot" style="background:${colorOf(va.people).cloth}"></span>${esc(va.name)} · ${esc(vb.name)}</span>` +
           `<span></span><span class="ti-r__word">⚔️ ${esc(this.S.rules.feud)}</span><span></span></li>`,
       );
     }
@@ -1016,7 +1019,7 @@ export class Panels {
             : A.marching.replace('{v}', target);
       const morale = Math.round(army.morale ?? 100);
       rows.push(
-        `<li class="ti-r ti-army${army.battle ? ' is-war' : ''}"><span class="ti-r__pair"><span class="ti-p__dot ti-dot--${army.people}"></span>🚩 ${esc(this.armyName(armyTag(army)))}</span>` +
+        `<li class="ti-r ti-army${army.battle ? ' is-war' : ''}"><span class="ti-r__pair"><span class="ti-p__dot" style="background:${colorOf(army.people).cloth}"></span>🚩 ${esc(this.armyName(armyTag(army)))}</span>` +
           `<span class="ti-r__morale" title="${esc(A.morale.replace('{n}', String(morale)))}"><span style="width:${morale}%"></span></span>` +
           `<span class="ti-r__word">${esc(plural(A.men, army.members.length))} · ${esc(doing)}</span><span></span></li>`,
       );
@@ -1065,7 +1068,7 @@ export class Panels {
     return (C.titles[w.kind]?.[w.tpl] ?? '')
       .replace('{x}', x)
       .replace('{adj}', C.adjectives[w.adj ?? 0] ?? '')
-      .replace('{noun}', C.nouns[w.people]?.[w.noun ?? 0] ?? '');
+      .replace('{noun}', C.nouns[styleOf(w.people)]?.[w.noun ?? 0] ?? '');
   }
 
   /**
@@ -1087,7 +1090,7 @@ export class Panels {
         .map((l) => `${l.name} ${C.epithets[l.epithet] ?? ''}`);
       const place = blessedPlace(this.sim, p)?.name ?? '';
       rows.push(
-        `<li class="ti-cu"><span class="ti-r__pair"><span class="ti-p__dot ti-dot--${p}"></span>${esc(this.S.peoples[p])}</span>` +
+        `<li class="ti-cu"><span class="ti-r__pair"><span class="ti-p__dot" style="background:${colorOf(p).cloth}"></span>${esc(this.S.peoples[p])}</span>` +
           `<span class="ti-cu__works">🎨 ${esc(plural(C.works, works.length))} · ${C.icons.song} ${count('song')} · ${C.icons.mural} ${count('mural')} · ${C.icons.statue} ${count('statue')}</span>` +
           `<span class="ti-cu__legends">${esc(legends.length ? C.legends.replace('{l}', legends.join(', ')) : C.noLegends)}</span>` +
           `<span class="ti-cu__gifts"><button type="button" class="ti-t__gift" data-festival="${p}" title="${esc(C.festivalTitle.replace('{v}', place))}">🎉 ${esc(C.festival)}</button>` +
@@ -1149,7 +1152,7 @@ export class Panels {
       return (
         `<li class="ti-wd is-done"><canvas class="ti-wd__art" width="40" height="46" data-wd-art="${w.kind}|${w.people}|${hero}" aria-hidden="true"></canvas>` +
         `<b>${esc(cap(this.wonderName(wonderTag(w))))}</b>` +
-        `<span><span class="ti-p__dot ti-dot--${w.people}"></span>${v ? this.villageLink(v) : ''} · ${esc(W.built.replace('{n}', String(w.finished)))}</span>` +
+        `<span><span class="ti-p__dot" style="background:${colorOf(w.people).cloth}"></span>${v ? this.villageLink(v) : ''} · ${esc(W.built.replace('{n}', String(w.finished)))}</span>` +
         `<span class="ti-wd__does">${esc(W.does[w.kind] ?? '')}</span></li>`
       );
     });
@@ -1157,7 +1160,7 @@ export class Panels {
       const v = this.sim.villages.find((x) => x.id === w.village);
       rows.push(
         `<li class="ti-wd is-rising"><span class="ti-wd__art ti-wd__art--rising" aria-hidden="true">🏗️</span>` +
-          `<span><span class="ti-p__dot ti-dot--${w.people}"></span>${esc(W.rising)
+          `<span><span class="ti-p__dot" style="background:${colorOf(w.people).cloth}"></span>${esc(W.rising)
             .replace('{v}', v ? this.villageLink(v) : '?')
             .replace('{n}', String(Math.floor(progressOf(w) * 100)))}</span></li>`,
       );
@@ -1171,7 +1174,7 @@ export class Panels {
       const [kind, people, hero] = c.dataset.wdArt!.split('|');
       const ctx = c.getContext('2d');
       if (!ctx) continue;
-      const col = PEOPLE_COLORS[people as People];
+      const col = colorOf(people as People);
       drawWonder(ctx, kind as WonderKind, 4, 12, {
         t: 0,
         cloth: col.cloth,
@@ -1190,7 +1193,7 @@ export class Panels {
   leagueName(tag: string): string {
     const [kind, key] = tag.split(':');
     const L = this.S.leagues.names;
-    return kind === 'people' ? (L.people[key] ?? key) : L.city.replace('{v}', key ?? '');
+    return kind === 'people' ? (L.people[key] ?? L.city.replace('{v}', realmName(key))) : L.city.replace('{v}', key ?? '');
   }
 
   /** A wonder's name from its tag ("wonder:lighthouse:queen:Mira" → "the Great Lighthouse of Queen Mira"). */
@@ -1264,7 +1267,7 @@ export class Panels {
       const loyalty = vassals.length ? Math.round(vassals.reduce((n, v) => n + loyaltyOf(v), 0) / vassals.length) : null;
       const ruler = king ? `👑 ${esc(king.female ? K.queen : K.king)} ${this.person(king.id)}` : esc(K.noKing);
       rows.push(
-        `<li class="ti-k"><span class="ti-r__pair"><span class="ti-p__dot ti-dot--${k.people}"></span>${esc(this.S.peoples[k.people])}</span>` +
+        `<li class="ti-k"><span class="ti-r__pair"><span class="ti-p__dot" style="background:${colorOf(k.people).cloth}"></span>${esc(this.S.peoples[k.people])}</span>` +
           `<span>${ruler} · ${esc(K.house.replace('{d}', k.dynasty))}</span>` +
           `<span class="ti-k__realm">${esc(K.capital).replace('{v}', capital ? this.villageLink(capital) : '–')} · ${esc(plural(K.vassals, vassals.length))}` +
           `${loyalty !== null ? ` · ${esc(K.loyalty.replace('{n}', String(loyalty)))}` : ''}${rebels ? ` · ⚔️ ${esc(K.rebels.replace('{n}', String(rebels)))}` : ''}</span></li>`,
@@ -1377,8 +1380,8 @@ export class Panels {
         const k = this.sim.kingdoms.get(p);
         const hunger = k ? ` · ${esc(Tt.hunger.replace('{n}', String(k.landHunger ?? 0)))}` : '';
         return (
-          `<li class="ti-tr"><span class="ti-r__pair"><span class="ti-p__dot ti-dot--${p}"></span>${k ? '👑 ' : ''}${esc(this.S.peoples[p])}</span>` +
-          `<span class="ti-tr__bar"><span class="ti-dot--${p}" style="width:${pct(n)}%"></span></span>` +
+          `<li class="ti-tr"><span class="ti-r__pair"><span class="ti-p__dot" style="background:${colorOf(p).cloth}"></span>${k ? '👑 ' : ''}${esc(this.S.peoples[p])}</span>` +
+          `<span class="ti-tr__bar"><span style="background:${colorOf(p).cloth};width:${pct(n)}%"></span></span>` +
           `<span>${esc(Tt.share.replace('{n}', String(pct(n))).replace('{t}', String(n)))}${hunger}</span></li>`
         );
       });
@@ -1419,7 +1422,7 @@ export class Panels {
     if (!box || box.closest('[hidden]')) return;
     const R = this.S.rules;
     const I = this.S.inventions;
-    const present = PEOPLES.filter((p) => this.sim.villages.some((v) => !v.ruin && v.people === p));
+    const present = realmIds().filter((p) => this.sim.villages.some((v) => !v.ruin && v.people === p));
     if (this.techPick && !present.includes(this.techPick.p)) this.techPick = null;
     const pick = this.techPick;
     // The open details show the progress of the next invention: rebuild them when it moves on a whole percent
@@ -1439,7 +1442,7 @@ export class Panels {
               // The age the people lives in (phase E)
               const age = this.S.ages[AGES[ageIndex(this.sim, p)]];
               return (
-                `<li class="ti-t"><span class="ti-r__pair"><span class="ti-p__dot ti-dot--${p}"></span>${esc(this.S.peoples[p])} <small class="ti-t__age">${esc(age)}</small></span>` +
+                `<li class="ti-t"><span class="ti-r__pair"><span class="ti-p__dot" style="background:${colorOf(p).cloth}"></span>${esc(this.S.peoples[p])} <small class="ti-t__age">${esc(age)}</small></span>` +
                 `<span class="ti-t__icons">${icons}</span>` +
                 `<span class="ti-t__next" data-tech-next="${p}"></span><span class="ti-r__bar ti-t__bar"><span data-tech-bar="${p}"></span></span>` +
                 (next ? `<button type="button" class="ti-t__gift" data-gift="${p}" title="${esc(R.giftTitle.replace('{i}', I[next].name))}">🎁 ${esc(R.gift)}</button>` : '<span></span>') +
@@ -1493,14 +1496,14 @@ export class Panels {
           .replace('{v}', v ? ` (${this.villageLink(v)})` : '');
       } else status = esc(T.found.replace('{y}', String(f.y)));
       // Who else knows it, with the year where it is known; first on the island?
-      const others = PEOPLES.filter((o) => o !== p && techOf(this.sim, o).known.includes(inv));
+      const others = realmIds().filter((o) => o !== p && techOf(this.sim, o).known.includes(inv));
       const years = [p, ...others].map((o) => techOf(this.sim, o).by?.[inv]?.y);
       if (f && others.length && years.every((y) => y !== undefined) && f.y < Math.min(...(years.slice(1) as number[]))) extra += `<p class="ti-t__first">⭐ ${esc(T.first)}</p>`;
       extra += others.length
         ? `<p>${esc(T.others)} ${others
             .map((o) => {
               const y = techOf(this.sim, o).by?.[inv]?.y;
-              return `<span class="ti-t__other"><span class="ti-p__dot ti-dot--${o}"></span>${esc(this.S.peoples[o])}${y !== undefined ? ` (${y})` : ''}</span>`;
+              return `<span class="ti-t__other"><span class="ti-p__dot" style="background:${colorOf(o).cloth}"></span>${esc(this.S.peoples[o])}${y !== undefined ? ` (${y})` : ''}</span>`;
             })
             .join(' ')}</p>`
         : `<p>${esc(T.only)}</p>`;
@@ -1570,7 +1573,9 @@ export class Panels {
                                                 ? (C.sign[e.w ?? ''] ?? C.sign.other)
                                                 : e.kind === 'claimDropped'
                                                   ? `${C.claimDropped}${C.claimDroppedWhy[e.cause ?? ''] ?? ''}`
-                                                  : C[e.kind];
+                                                  : e.kind === 'tradition'
+                                                    ? C.tradition.replace('{t}', this.S.traditions?.[e.w ?? ''] ?? e.w ?? '')
+                                                    : C[e.kind];
     return esc(tpl)
       .replace('{a}', this.ref(e.a))
       .replace('{b}', this.ref(e.b))

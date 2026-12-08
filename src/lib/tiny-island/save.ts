@@ -4,12 +4,14 @@
  * wars, favourites, rules and the population history. Tasks and paths are
  * not saved; everyone simply thinks again after loading.
  */
+import { fallRealm, nextRealmId, OLD_PEOPLES, OLD_TRADITIONS, oldRealm, realms, setNextRealm, setRealms, type Realm } from './realms';
+import { realmIds } from './realms';
 import { newBook, type WorldBook } from './book';
 import { rollSaga, type Saga } from './saga';
 import { newStory, syncCast, type Story } from './narrator';
 import { familyName } from './names';
 import { type BloodFeud } from './drama';
-import { PEOPLES, rollStats, setNextId, type Animal, type Human, type People } from './agents';
+import { rollStats, setNextId, type Animal, type Human, type People } from './agents';
 import type { ChronicleEntry, Ref } from './chronicle';
 import { INVENTIONS, type Invention, type Tech } from './inventions';
 import { randFor } from './rng';
@@ -35,10 +37,14 @@ type SavedHuman = Omit<Human, 'rel' | 'path' | 'task'> & { rel: [number, number]
 type SavedAnimal = Omit<Animal, 'path' | 'task'>;
 
 /** Format version; `migrate` brings older saves up to it. */
-const VERSION = 8;
+const VERSION = 9;
 
 interface SaveData {
   v: number;
+  /** Update 5, phase C: the realms (living and fallen) and the next realm number. Set by the migration to v9 for older saves: the old peoples become realms. */
+  realms?: Realm[];
+  nextRealm?: number;
+  oldPeoples?: boolean;
   /** Set by the migration to v6: clear away surplus bushes and trees once (not saved). */
   trim?: boolean;
   savedAt: number;
@@ -233,6 +239,8 @@ export function save(sim: Sim, world: World): boolean {
     seaYear: sim.seaYear,
     tolerance: [...sim.tolerance],
     saga: sim.saga ?? undefined,
+    realms: realms(),
+    nextRealm: nextRealmId(),
     story: sim.story,
     book: sim.book,
   };
@@ -302,7 +310,29 @@ function migrate(d: SaveData): SaveData {
     d.streets = true;
     d.v = 8;
   }
+  if (d.v < 9) {
+    d.oldPeoples = true;
+    d.v = 9;
+  }
   return d;
+}
+
+/**
+ * Update 5, phase C: a save from before realms. Every old people that shows
+ * up anywhere (people, places, the chronicle) becomes a realm with its old
+ * colour and its character from the saga; its places get the old perks as
+ * traditions.
+ */
+function oldPeoples(d: SaveData) {
+  const ids = new Set<string>();
+  for (const h of d.humans) ids.add(h.people);
+  for (const v of d.villages) ids.add(v.people);
+  for (const e of d.chronicle.entries) for (const p of [e.p, e.q, e.a?.people]) if (p) ids.add(p);
+  for (const p of OLD_PEOPLES) if (ids.has(p)) oldRealm(p, 0, d.saga?.natures?.[p]);
+  setNextRealm(1);
+  const alive = new Set([...d.humans.map((h) => h.people), ...d.villages.filter((v) => !v.ruin).map((v) => v.people)]);
+  for (const r of realms()) if (!alive.has(r.id)) fallRealm(r.id, Math.floor(d.time / 30) + 1);
+  for (const v of d.villages) if (!v.traditions && OLD_TRADITIONS[v.people]) v.traditions = [...OLD_TRADITIONS[v.people]];
 }
 
 /** A short summary for the start screen, or null if nothing is saved. */
@@ -317,7 +347,7 @@ export function savedSummary(): { year: number; people: number; seed: string } |
  * stone houses or walls).
  */
 function oldTech(sim: Sim) {
-  for (const p of PEOPLES) {
+  for (const p of realmIds()) {
     const vs = sim.villages.filter((v) => v.people === p && !v.ruin);
     let upTo: Invention | null = null;
     if (vs.some((v) => v.tools > 0)) upTo = 'tools';
@@ -362,6 +392,11 @@ export function load(sim: Sim, world: World): boolean {
   sim.reset();
   sim.time = d.time;
   sim.rand = randFor(d.seed, `load${Math.floor(d.time)}`);
+  if (d.realms) {
+    setRealms(d.realms);
+    setNextRealm(d.nextRealm ?? d.realms.length + 1);
+  }
+  if (d.oldPeoples) oldPeoples(d);
   for (const h of d.humans) {
     const human: Human = { ...h, rel: new Map(h.rel), path: null, task: null, thinkAt: d.time + Math.random() * 0.5, asleep: false, moving: false, chatUntil: 0 };
     sim.humans.push(human);
