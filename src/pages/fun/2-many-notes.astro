@@ -456,14 +456,17 @@ const ogImage = new URL(og.src, SITE.fun.url).href;
 
   .mn__note--end {
     width: min(560px, 100%);
-    max-height: calc(100vh - 32px);
+    max-height: calc(100dvh - 32px);
     overflow: auto;
   }
 
   .mn__shot {
     display: block;
-    width: 100%;
+    width: auto;
+    max-width: 100%;
     height: auto;
+    /* the picture shrinks in a short window, so the buttons under it stay in view */
+    max-height: max(90px, calc(100dvh - 300px));
     margin-top: 6px;
     border-radius: 2px;
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
@@ -499,7 +502,7 @@ const ogImage = new URL(og.src, SITE.fun.url).href;
 
   .mn__note--list {
     width: min(520px, 100%);
-    max-height: calc(100vh - 40px);
+    max-height: calc(100dvh - 40px);
     overflow: auto;
     justify-items: stretch;
     text-align: left;
