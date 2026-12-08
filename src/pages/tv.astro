@@ -1,0 +1,562 @@
+---
+/**
+ * /tv: JXSI TV. Jusi's YouTube videos around the clock on three channels (one
+ * playlist each, src/data/tv.json from `npm run tv`). The program comes from the
+ * clock (src/lib/tv-schedule.ts), so every visitor sees the same video at the
+ * same second. The YouTube player only loads when the TV is switched on
+ * (src/lib/tv-player.ts, driven over postMessage: no YouTube script, same CSP).
+ *
+ * Phase 1 of the TV plan: works without 3D and stays the fallback once the CRT
+ * set (phases 2–5) is on top. Not launched yet: noindex, not in the sitemap,
+ * not linked (TODO: phase 6).
+ *
+ * Nothing is drawn over the player (YouTube's rules): messages go below it.
+ * The screen is 4:3 like a CRT, which also keeps the player at least 200 px
+ * high on a 360 px phone.
+ */
+import Base from '@/layouts/Base.astro';
+import Icon from '@/components/Icon.astro';
+import { UI } from '@/data/ui';
+import data from '@/data/tv.json';
+
+const T = UI.tv;
+const channels = data.channels;
+---
+
+<Base title={T.title} description={T.description} noIndex>
+  <section class="container tv" data-tv>
+    <h1>
+      <span class="marker" style="--marker: var(--c-orange)">{T.title}</span>
+    </h1>
+    <p class="tv__intro">{T.intro}</p>
+
+    <div class="tv__grid">
+      <div class="set">
+        <div class="screen" data-screen data-state="off">
+          <img class="screen__thumb" data-thumb alt="" width="480" height="360" />
+          <div class="screen__player" data-player></div>
+          <button type="button" class="screen__power" data-power hidden>
+            <Icon name="power" size={30} />
+            <span>{T.on}</span>
+          </button>
+        </div>
+
+        <div class="set__bar">
+          <div class="channels" role="group" aria-label={T.channels}>
+            {
+              channels.map((c, i) => (
+                <button type="button" class="channel" data-channel={i} aria-pressed={i === 0 ? 'true' : 'false'} aria-label={T.channelLabel.replace('{n}', String(i + 1)).replace('{name}', c.name)}>
+                  <span class="channel__n">{i + 1}</span>
+                  <span class="channel__name">{c.name}</span>
+                </button>
+              ))
+            }
+          </div>
+          <button type="button" class="set__off" data-off hidden>
+            <Icon name="power" size={18} />
+            <span>{T.off}</span>
+          </button>
+        </div>
+        <p class="set__status" data-status role="status"></p>
+        <p class="meta set__note">{T.privacy} {T.keys}</p>
+      </div>
+
+      <aside class="guide" data-guide hidden>
+        <p class="meta guide__kicker">{T.onNow} · <span data-channel-label></span></p>
+        <h2 class="guide__title" data-now-title></h2>
+        <div class="guide__bar" aria-hidden="true"><span data-now-bar></span></div>
+        <p class="meta guide__time">
+          <span data-now-time></span>
+          <a data-youtube target="_blank" rel="noopener">{T.watchOnYoutube}</a>
+        </p>
+        <h3 class="guide__head">{T.upNext}</h3>
+        <ol class="guide__next" data-next></ol>
+        <a class="meta guide__playlist" data-playlist target="_blank" rel="noopener">{T.playlist}</a>
+      </aside>
+    </div>
+
+    <noscript>
+      <p>{T.noscript}</p>
+      <ul>
+        {
+          channels.map((c) => (
+            <li>
+              <a href={`https://www.youtube.com/playlist?list=${c.playlist}`}>{c.name}</a>
+            </li>
+          ))
+        }
+      </ul>
+    </noscript>
+  </section>
+</Base>
+
+<script>
+  import data from '@/data/tv.json';
+  import { UI } from '@/data/ui';
+  import { program, slotAt, type Slot, type TvChannel } from '@/lib/tv-schedule';
+  import { PlayerState, TvPlayer } from '@/lib/tv-player';
+
+  const T = UI.tv;
+  const CHANNEL_KEY = 'jxsi_tv_channel';
+  /** Seconds the player may be off the program before it is put back. */
+  const DRIFT = 4;
+  const channels = data.channels as TvChannel[];
+
+  let abort: AbortController | null = null;
+  let timer = 0;
+  /** Clean up when the page is left (View Transitions keep the document). */
+  let stop = () => {};
+
+  function init() {
+    const root = document.querySelector<HTMLElement>('[data-tv]');
+    if (!root) return;
+    const signal = (abort = new AbortController()).signal;
+    const $ = <E extends HTMLElement>(sel: string) => root.querySelector<E>(sel)!;
+    const screen = $('[data-screen]');
+    const thumb = $<HTMLImageElement>('[data-thumb]');
+    const playerBox = $('[data-player]');
+    const power = $<HTMLButtonElement>('[data-power]');
+    const off = $<HTMLButtonElement>('[data-off]');
+    const status = $('[data-status]');
+    const guide = $('[data-guide]');
+    const nowTitle = $('[data-now-title]');
+    const nowBar = $('[data-now-bar]');
+    const nowTime = $('[data-now-time]');
+    const youtube = $<HTMLAnchorElement>('[data-youtube]');
+    const playlist = $<HTMLAnchorElement>('[data-playlist]');
+    const channelLabel = $('[data-channel-label]');
+    const nextList = $<HTMLOListElement>('[data-next]');
+    const channelButtons = [...root.querySelectorAll<HTMLButtonElement>('[data-channel]')];
+
+    const clockFmt = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });
+    const clock = (s: number) => {
+      s = Math.max(0, Math.floor(s));
+      const h = Math.floor(s / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      const sec = String(s % 60).padStart(2, '0');
+      return h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
+    };
+
+    let current = 0;
+    try {
+      const saved = Number(localStorage.getItem(CHANNEL_KEY));
+      if (Number.isInteger(saved) && channels[saved]) current = saved;
+    } catch {
+      // storage blocked: channel 1
+    }
+    let player: TvPlayer | null = null;
+    /** The slot the guide shows (to redraw the list only when it changes). */
+    let shown: Slot | null = null;
+    let lastSeek = 0;
+    /** A video YouTube refused: not loaded again in this slot. */
+    let refused = '';
+    let loadedAt = 0;
+
+    /** Dev only: shifts the clock, to test the change to the next video (window.tv.skew). */
+    let skew = 0;
+    const now = () => Date.now() + skew;
+    const channel = () => channels[current];
+    const offsetIn = (s: Slot, t = now()) => (t - s.start) / 1000;
+
+    function say(text: string) {
+      if (status.textContent !== text) status.textContent = text;
+    }
+
+    function drawGuide(t: number) {
+      const s = slotAt(channel(), t);
+      const off = offsetIn(s, t);
+      nowBar.style.width = `${Math.min(100, (off / s.video.duration) * 100).toFixed(2)}%`;
+      nowTime.textContent = `${clock(off)} / ${clock(s.video.duration)} · ${T.remaining.replace('{t}', clock(s.video.duration - off))}`;
+      youtube.href = `https://www.youtube.com/watch?v=${s.video.id}&t=${Math.floor(off)}s`;
+      if (shown && shown.start === s.start && shown.video.id === s.video.id) return s;
+      shown = s;
+      channelLabel.textContent = `${T.channel.replace('{n}', String(current + 1))} · ${channel().name}`;
+      nowTitle.textContent = s.video.title;
+      thumb.src = `https://i.ytimg.com/vi/${s.video.id}/hqdefault.jpg`;
+      playlist.href = `https://www.youtube.com/playlist?list=${channel().playlist}`;
+      nextList.replaceChildren(
+        ...program(channel(), t, 6)
+          .slice(1)
+          .map((n) => {
+            const li = document.createElement('li');
+            const time = document.createElement('time');
+            time.dateTime = new Date(n.start).toISOString();
+            time.textContent = clockFmt.format(n.start);
+            const title = document.createElement('span');
+            title.textContent = n.video.title;
+            li.append(time, title);
+            return li;
+          }),
+      );
+      return s;
+    }
+
+    /** Keeps the player on the program: the right video, at the right second. */
+    function steer(s: Slot, t: number) {
+      if (!player?.ready) return;
+      const want = offsetIn(s, t);
+      if (player.videoId !== s.video.id) {
+        if (refused === s.video.id) return;
+        refused = '';
+        player.load(s.video.id, want);
+        loadedAt = performance.now();
+        lastSeek = loadedAt;
+        return;
+      }
+      if (refused === s.video.id) return;
+      const st = player.state;
+      if (st === PlayerState.playing && Math.abs(player.position - want) > DRIFT && performance.now() - lastSeek > 5000) {
+        player.seek(want);
+        lastSeek = performance.now();
+      }
+      // autoplay refused (some browsers want a tap inside the player itself)
+      const stuck = (st === PlayerState.unstarted || st === PlayerState.cued) && performance.now() - loadedAt > 3500;
+      if (stuck) say(T.tapToPlay);
+      else if (st === PlayerState.playing && (status.textContent === T.tapToPlay || status.textContent === T.tuning)) say('');
+    }
+
+    function tick() {
+      const t = now();
+      const s = drawGuide(t);
+      steer(s, t);
+    }
+
+    function switchOn() {
+      if (player) return;
+      const t = now();
+      const s = slotAt(channel(), t);
+      screen.dataset.state = 'on';
+      power.hidden = true;
+      off.hidden = false;
+      say(T.tuning);
+      refused = '';
+      player = new TvPlayer(playerBox, s.video.id, offsetIn(s, t), `${T.title}: ${s.video.title}`);
+      loadedAt = performance.now();
+      lastSeek = loadedAt;
+      player.addEventListener('ready', tick);
+      player.addEventListener('state', tick);
+      player.addEventListener('error', () => {
+        const s = slotAt(channel(), now());
+        refused = s.video.id;
+        say(T.unavailable.replace('{t}', clockFmt.format(s.end)));
+      });
+    }
+
+    function switchOff() {
+      player?.destroy();
+      player = null;
+      screen.dataset.state = 'off';
+      power.hidden = false;
+      off.hidden = true;
+      say('');
+      power.focus();
+    }
+
+    function tune(i: number) {
+      if (!channels[i] || i === current) return;
+      current = i;
+      try {
+        localStorage.setItem(CHANNEL_KEY, String(i));
+      } catch {
+        // not remembered
+      }
+      for (const b of channelButtons) b.setAttribute('aria-pressed', String(Number(b.dataset.channel) === i));
+      shown = null;
+      if (player) say(T.tuning);
+      tick();
+    }
+
+    power.addEventListener('click', switchOn);
+    off.addEventListener('click', switchOff);
+    for (const b of channelButtons) b.addEventListener('click', () => tune(Number(b.dataset.channel)));
+    document.addEventListener(
+      'keydown',
+      (e) => {
+      if (e.altKey || e.ctrlKey || e.metaKey || e.repeat) return;
+      const el = e.target as HTMLElement;
+      if (el.closest('input, textarea, select, [contenteditable]')) return;
+      const n = Number(e.key);
+      if (n >= 1 && n <= channels.length) tune(n - 1);
+      },
+      { signal },
+    );
+    document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && tick(), { signal });
+
+    for (const b of channelButtons) b.setAttribute('aria-pressed', String(Number(b.dataset.channel) === current));
+    power.hidden = false;
+    guide.hidden = false;
+    tick();
+    timer = window.setInterval(tick, 1000);
+    stop = () => {
+      clearInterval(timer);
+      player?.destroy();
+      player = null;
+    };
+
+    if (import.meta.env.DEV) {
+      Object.assign(window, {
+        tv: {
+          /** Jumps to `seconds` before the end of what runs now. */
+          toEnd: (seconds = 5) => {
+            const s = slotAt(channel(), now());
+            skew += s.end - now() - seconds * 1000;
+            tick();
+          },
+          state: () => ({ channel: current, slot: slotAt(channel(), now()), player: player && { ready: player.ready, state: player.state, videoId: player.videoId, position: player.position, muted: player.muted } }),
+        },
+      });
+    }
+  }
+
+  document.addEventListener('astro:page-load', init);
+  document.addEventListener('astro:before-swap', () => {
+    stop();
+    stop = () => {};
+    abort?.abort();
+    abort = null;
+  });
+</script>
+
+<style>
+  .tv__intro {
+    max-width: 60ch;
+    margin: var(--space-2) 0 var(--space-5);
+    font-size: var(--text-lg);
+  }
+
+  .tv__grid {
+    display: grid;
+    gap: var(--space-5);
+    align-items: start;
+  }
+
+  @media (min-width: 960px) {
+    .tv__grid {
+      grid-template-columns: minmax(0, 1fr) minmax(280px, 360px);
+    }
+  }
+
+  /* ---- the set ------------------------------------------------------------- */
+  .screen {
+    position: relative;
+    /* a CRT is 4:3; YouTube letterboxes the 16:9 videos inside, as old TVs did */
+    aspect-ratio: 4 / 3;
+    overflow: hidden;
+    background: #050505;
+    border: var(--line) solid var(--ink);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-lg);
+  }
+
+  .screen__thumb,
+  .screen__player,
+  .screen__player :global(iframe) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+  }
+
+  .screen__thumb {
+    object-fit: cover;
+    filter: brightness(0.42) saturate(0.6);
+  }
+
+  .screen[data-state='on'] .screen__thumb {
+    display: none;
+  }
+
+  .screen__power {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 48px;
+    padding: var(--space-2) var(--space-4) var(--space-2) var(--space-3);
+    transform: translate(-50%, -50%);
+    color: var(--ink);
+    font: inherit;
+    font-weight: 700;
+    background: var(--c-orange);
+    border: var(--line) solid var(--ink);
+    border-radius: 999px;
+    box-shadow: var(--shadow);
+    cursor: pointer;
+  }
+
+  .screen__power[hidden],
+  .set__off[hidden] {
+    display: none;
+  }
+
+  .screen__power:hover {
+    transform: translate(-50%, calc(-50% - 2px));
+  }
+
+  .screen__power:focus-visible,
+  .channel:focus-visible,
+  .set__off:focus-visible {
+    outline: 3px solid var(--c-purple);
+    outline-offset: 3px;
+  }
+
+  .set__bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    align-items: center;
+    justify-content: space-between;
+    margin-top: var(--space-4);
+  }
+
+  .channels {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .channel,
+  .set__off {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 44px;
+    padding: var(--space-1) var(--space-3) var(--space-1) var(--space-1);
+    color: var(--ink);
+    font: inherit;
+    background: var(--surface);
+    border: var(--line) solid var(--ink);
+    border-radius: 999px;
+    box-shadow: var(--shadow);
+    cursor: pointer;
+  }
+
+  .set__off {
+    padding-left: var(--space-3);
+  }
+
+  .channel__n {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    font-family: var(--font-mono, monospace);
+    font-weight: 700;
+    background: var(--bg);
+    border: 2px solid var(--ink);
+    border-radius: 50%;
+  }
+
+  .channel[aria-pressed='true'] {
+    background: var(--c-orange);
+  }
+
+  .channel[aria-pressed='true'] .channel__n {
+    background: var(--ink);
+    color: var(--surface);
+  }
+
+  .set__status {
+    min-height: 1.5em;
+    margin: var(--space-3) 0 0;
+    font-weight: 700;
+  }
+
+  .set__note {
+    margin: var(--space-1) 0 0;
+  }
+
+  /* ---- the program guide ---------------------------------------------------- */
+  .guide {
+    display: grid;
+    gap: var(--space-2);
+    padding: var(--space-4);
+    background: var(--surface);
+    border: var(--line) solid var(--ink);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-lg);
+  }
+
+  .guide[hidden] {
+    display: none;
+  }
+
+  .guide__kicker,
+  .guide__time,
+  .guide__head {
+    margin: 0;
+  }
+
+  .guide__title {
+    margin: 0;
+    font-size: var(--text-xl);
+    overflow-wrap: anywhere;
+  }
+
+  .guide__bar {
+    height: 8px;
+    overflow: hidden;
+    background: var(--bg);
+    border: 2px solid var(--ink);
+    border-radius: 999px;
+  }
+
+  .guide__bar span {
+    display: block;
+    height: 100%;
+    width: 0;
+    background: var(--c-orange);
+  }
+
+  .guide__time {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-3);
+    justify-content: space-between;
+  }
+
+  .guide__time a,
+  .guide__playlist {
+    color: inherit;
+    text-underline-offset: 0.2em;
+  }
+
+  .guide__head {
+    margin-top: var(--space-3);
+    font-size: var(--text-lg);
+  }
+
+  .guide__next {
+    display: grid;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .guide__next :global(li) {
+    display: grid;
+    grid-template-columns: 3.2em 1fr;
+    gap: var(--space-2);
+    overflow-wrap: anywhere;
+  }
+
+  .guide__next :global(time) {
+    font-family: var(--font-mono, monospace);
+    font-size: var(--text-sm, 0.875rem);
+    padding-top: 0.15em;
+  }
+
+  .guide__playlist {
+    margin-top: var(--space-2);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .guide__bar span {
+      transition: width 1s linear;
+    }
+  }
+</style>

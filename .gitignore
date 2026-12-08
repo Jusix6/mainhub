@@ -34,3 +34,6 @@ music-inbox/
 
 # Blender working files and renders for the turntable (the model is built by scripts/turntable/)
 music-3d/
+
+# Blender files and renders of the TV (scripts/tv/)
+tv-3d/

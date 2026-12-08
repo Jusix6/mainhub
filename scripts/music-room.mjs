@@ -8,8 +8,8 @@ import { Accessor, NodeIO, PropertyType } from '@gltf-transform/core';
 import { ALL_EXTENSIONS, KHRMeshQuantization } from '@gltf-transform/extensions';
 import { dedup, prune, quantize, weld } from '@gltf-transform/functions';
 
-const SRC = 'music-3d/web';
-const DEST = 'src/assets/music/room';
+// `npm run tv:room` passes the TV room's folders and poster render
+const [SRC = 'music-3d/web', DEST = 'src/assets/music/room', POSTER = 'music-3d/renders/room-room.png'] = process.argv.slice(2);
 mkdirSync(DEST, { recursive: true });
 
 /**
@@ -62,7 +62,7 @@ for (const name of readdirSync(SRC).sort()) {
   total += kb;
   console.log(`${to.padEnd(40)} ${kb.toFixed(0).padStart(6)} KB`);
 }
-// the poster in front of the canvas: the Cycles render of the same shot (build_room.py, shot("room")),
+// the poster in front of the canvas: the Cycles render of the same shot (build_room.py, shot("room"); the TV: build_tv_room.py, shot("main")),
 // as 8-bit PNG (Blender writes 16 bit, three times the size; the page gets WebP from it anyway)
-await sharp('music-3d/renders/room-room.png').toColourspace('srgb').png({ compressionLevel: 9 }).toFile(join(DEST, 'poster.png'));
+await sharp(POSTER).toColourspace('srgb').png({ compressionLevel: 9 }).toFile(join(DEST, 'poster.png'));
 console.log(`${'total'.padEnd(40)} ${(total / 1024).toFixed(2).padStart(6)} MB`);

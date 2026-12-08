@@ -11,8 +11,8 @@ export default defineConfig({
   trailingSlash: 'never',
   integrations: [
     sitemap({
-      // /creative/tiles only holds templates
-      filter: (page) => !/\/creative(\/|$)/.test(new URL(page).pathname),
+      // /creative/tiles only holds templates; /tv is not launched yet (TODO: remove /tv at its launch, JXSI TV phase 6)
+      filter: (page) => !/\/(creative|tv)(\/|$)/.test(new URL(page).pathname),
       // Pages under /fun/ and /library/ are served at the root of fun.jxsi.ch and
       // library.jxsi.ch (see worker.js): list them with those addresses. The
       // subdomains' robots.txt points at this sitemap, so that is allowed.

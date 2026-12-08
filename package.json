@@ -16,7 +16,10 @@
     "deploy": "npm run build && npx wrangler@4 deploy",
     "astro": "astro",
     "music": "node scripts/music-import.mjs",
-    "music:room": "node scripts/music-room.mjs"
+    "music:room": "node scripts/music-room.mjs",
+    "tv:room": "node scripts/music-room.mjs tv-3d/web src/assets/tv/room tv-3d/renders/room-main.png",
+    "tv": "node scripts/tv-import.mjs",
+    "test": "node --test \"scripts/tests/*.test.mjs\""
   },
   "dependencies": {
     "@astrojs/rss": "^4.0.19",

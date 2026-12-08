@@ -14,15 +14,17 @@ interface Props {
   image?: string;
   jsonLd?: JsonLd | JsonLd[];
   ogType?: string;
+  /** Pages that are not ready yet: robots noindex, no JSON-LD. */
+  noIndex?: boolean;
 }
 
-const { title, description, image, jsonLd, ogType } = Astro.props;
+const { title, description, image, jsonLd, ogType, noIndex } = Astro.props;
 ---
 
 <!doctype html>
 <html lang="en">
   <head>
-    <Head title={title} description={description} image={image} jsonLd={jsonLd} ogType={ogType} />
+    <Head title={title} description={description} image={image} jsonLd={jsonLd} ogType={ogType} noIndex={noIndex} />
   </head>
   <body>
     <a class="skip-link" href="#main">{UI.actions.skipToContent}</a>

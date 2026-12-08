@@ -390,8 +390,8 @@ def build_ledge(M, root):
     return ledge
 
 
-def build_lamp(M, root):
-    x, y = 1.3, 0.55
+def build_lamp(M, root, at=(1.3, 0.55), col="Room"):
+    x, y = at
     lathe("LampBase", [(0, 0), (0.15, 0), (0.152, 0.004), (0.146, 0.018), (0, 0.022)], [M["black_metal"]], (x, y, 0), root, seg=64)
     cyl("LampPole", 0.011, 1.45, [M["brass"]], (x, y, 0.745), root)
     lathe("LampShade", [(0.21, 1.42), (0.215, 1.42), (0.165, 1.72), (0.16, 1.72), (0.21, 1.42)], [M["shade"]], (x, y, 0), root, seg=96, angle=10)
@@ -401,17 +401,17 @@ def build_lamp(M, root):
     li.shadow_soft_size = 0.04
     o = bpy.data.objects.new("LampBulb", li)
     o.location = (x, y, 1.56)
-    bpy.data.collections["Room"].objects.link(o)
+    bpy.data.collections[col].objects.link(o)
 
 
-def build_plant(M, root):
+def build_plant(M, root, at=(-1.3, 0.62)):
     """A snake plant (Sansevieria): thick sword-shaped leaves from three shoots,
     the outer ones leaning out. Each leaf is a closed tube: a shallow channel in
     front, a rounded back, so it reads from every side (the first version was
     flat, single-sided ribbons). UV: u runs once around the cross-section (the
     two edges at u = 0/1 and 0.5, where the yellow margin goes), v is the height
     in metres, so the bands keep their real spacing on short and tall leaves."""
-    x, y = -1.3, 0.62
+    x, y = at
     lathe("PlantPot", [(0, 0), (0.13, 0), (0.15, 0.3), (0.155, 0.32), (0.14, 0.32), (0.125, 0.04), (0, 0.04)], [M["ceramic"]], (x, y, 0), root, seg=64)
     lathe("PlantSoil", [(0, 0.28), (0.142, 0.28), (0.142, 0.285), (0, 0.29)], [M["soil"]], (x, y, 0), root, seg=48)
     rnd = random.Random(7)
@@ -601,4 +601,5 @@ def build():
 
 
 L_MAT = {}
-result = build()
+if __name__ != "lib":  # the TV room (scripts/tv/build_tv_room.py) only borrows materials and parts
+    result = build()

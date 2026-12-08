@@ -28,8 +28,10 @@ OUT = os.path.join(ROOT, "music-3d", "web")  # PNG/HDR/GLB before conversion
 BAKE_SCALE = 2.0  # radiance / BAKE_SCALE is stored, so up to 2.0 fits into 8 bits
 SAMPLES = 768
 
-g = {"__name__": "room"}
-exec(open(os.path.join(ROOT, "scripts/turntable/build_room.py"), encoding="utf8").read(), g)
+# the TV room (scripts/tv/export_tv_web.py) loads this file for its bake helpers only: NO_ROOM
+if not globals().get("NO_ROOM"):
+    g = {"__name__": "room"}
+    exec(open(os.path.join(ROOT, "scripts/turntable/build_room.py"), encoding="utf8").read(), g)
 
 # group: (patterns or ("tree", root name), texture size)
 GROUPS = {
