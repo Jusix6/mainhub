@@ -87,6 +87,13 @@ export const UI = {
     privacy: 'The YouTube player (youtube-nocookie.com) only loads when you switch on.',
     noscript: 'JXSI TV needs JavaScript. The playlists on YouTube:',
     keys: 'Keys: 1 to 3 switch channels.',
+    room: {
+      alt: 'A walnut TV from the seventies with rabbit-ear antennas on a low walnut bench, a video recorder showing 12:00 and four tapes in its open shelf, a mushroom lamp, a snake plant and a framed test card on the wall.',
+      loading: 'Warming up the set… {p}%',
+      load: 'Show the 3D TV',
+      size: 'about {mb} MB',
+      failed: 'The 3D TV could not start on this device. The plain one works the same.',
+    },
   },
   actions: {
     tapToFlip: 'tap to flip',

@@ -6,21 +6,36 @@
  * same second. The YouTube player only loads when the TV is switched on
  * (src/lib/tv-player.ts, driven over postMessage: no YouTube script, same CSP).
  *
- * Phase 1 of the TV plan: works without 3D and stays the fallback once the CRT
- * set (phases 2–5) is on top. Not launched yet: noindex, not in the sitemap,
- * not linked (TODO: phase 6).
+ * Phase 1 of the TV plan: works without 3D and stays the fallback (data-mode
+ * "flat": no WebGL 2, Save-Data until asked, or the 3D set failed). Phase 4: the
+ * 3D set (src/lib/tv-room.ts, data-mode "3d"): the same screen element is laid
+ * onto the tube with a CSS matrix3d, so the iframe never moves in the DOM (that
+ * would reload it). Not launched yet: noindex, not in the sitemap, not linked
+ * (TODO: phase 6).
  *
  * Nothing is drawn over the player (YouTube's rules): messages go below it.
  * The screen is 4:3 like a CRT, which also keeps the player at least 200 px
  * high on a 360 px phone.
  */
+import { readdirSync, statSync } from 'node:fs';
+import { Image } from 'astro:assets';
 import Base from '@/layouts/Base.astro';
 import Icon from '@/components/Icon.astro';
 import { UI } from '@/data/ui';
 import data from '@/data/tv.json';
+import poster from '@/assets/tv/room/poster.png';
 
 const T = UI.tv;
 const channels = data.channels;
+// what the 3D set downloads, for the Save-Data button (build time, from the project root)
+const roomMb = Math.max(
+  1,
+  Math.round(
+    readdirSync('src/assets/tv/room')
+      .filter((f) => /\.(glb|hdr)$|^bake-.*\.webp$/.test(f))
+      .reduce((n, f) => n + statSync(`src/assets/tv/room/${f}`).size, 0) / 1e6,
+  ),
+);
 ---
 
 <Base title={T.title} description={T.description} noIndex>
@@ -32,13 +47,18 @@ const channels = data.channels;
 
     <div class="tv__grid">
       <div class="set">
-        <div class="screen" data-screen data-state="off">
-          <img class="screen__thumb" data-thumb alt="" width="480" height="360" />
-          <div class="screen__player" data-player></div>
-          <button type="button" class="screen__power" data-power hidden>
-            <Icon name="power" size={30} />
-            <span>{T.on}</span>
-          </button>
+        <div class="stage" data-stage data-mode="3d" data-state="loading">
+          <Image class="stage__poster" src={poster} widths={[800, 1200, 1600]} sizes="(min-width: 960px) 760px, 100vw" alt={T.room.alt} loading="eager" fetchpriority="high" />
+          <canvas class="stage__canvas" aria-hidden="true" data-stage-canvas></canvas>
+          <div class="screen" data-screen data-state="off">
+            <img class="screen__thumb" data-thumb alt="" width="480" height="360" />
+            <div class="screen__player" data-player></div>
+            <button type="button" class="screen__power" data-power hidden>
+              <Icon name="power" size={30} />
+              <span>{T.on}</span>
+            </button>
+          </div>
+          <p class="stage__status meta" data-stage-status aria-live="polite"></p>
         </div>
 
         <div class="set__bar">
@@ -52,6 +72,10 @@ const channels = data.channels;
               ))
             }
           </div>
+          <button type="button" class="set__off set__on" data-on hidden>
+            <Icon name="power" size={18} />
+            <span>{T.on}</span>
+          </button>
           <button type="button" class="set__off" data-off hidden>
             <Icon name="power" size={18} />
             <span>{T.off}</span>
@@ -59,6 +83,9 @@ const channels = data.channels;
         </div>
         <p class="set__status" data-status role="status"></p>
         <p class="meta set__note">{T.privacy} {T.keys}</p>
+        <button type="button" class="set__load" data-stage-load hidden>
+          {T.room.load} <span class="meta">({T.room.size.replace('{mb}', String(roomMb))})</span>
+        </button>
       </div>
 
       <aside class="guide" data-guide hidden>
@@ -95,12 +122,21 @@ const channels = data.channels;
   import { UI } from '@/data/ui';
   import { program, slotAt, type Slot, type TvChannel } from '@/lib/tv-schedule';
   import { PlayerState, TvPlayer } from '@/lib/tv-player';
+  import type { TvRoom } from '@/lib/tv-room';
 
   const T = UI.tv;
   const CHANNEL_KEY = 'jxsi_tv_channel';
   /** Seconds the player may be off the program before it is put back. */
   const DRIFT = 4;
   const channels = data.channels as TvChannel[];
+
+  function webgl2() {
+    try {
+      return !!document.createElement('canvas').getContext('webgl2');
+    } catch {
+      return false;
+    }
+  }
 
   let abort: AbortController | null = null;
   let timer = 0;
@@ -115,7 +151,11 @@ const channels = data.channels;
     const screen = $('[data-screen]');
     const thumb = $<HTMLImageElement>('[data-thumb]');
     const playerBox = $('[data-player]');
+    const stage = $('[data-stage]');
+    const stageStatus = $('[data-stage-status]');
+    const load = $<HTMLButtonElement>('[data-stage-load]');
     const power = $<HTMLButtonElement>('[data-power]');
+    const on = $<HTMLButtonElement>('[data-on]');
     const off = $<HTMLButtonElement>('[data-off]');
     const status = $('[data-status]');
     const guide = $('[data-guide]');
@@ -145,6 +185,8 @@ const channels = data.channels;
       // storage blocked: channel 1
     }
     let player: TvPlayer | null = null;
+    let room: TvRoom | null = null;
+    let left = false;
     /** The slot the guide shows (to redraw the list only when it changes). */
     let shown: Slot | null = null;
     let lastSeek = 0;
@@ -160,6 +202,51 @@ const channels = data.channels;
 
     function say(text: string) {
       if (status.textContent !== text) status.textContent = text;
+    }
+
+    /** Which power buttons show: the big one on the plain screen, the small one under the 3D set. */
+    function buttons() {
+      const flat = stage.dataset.mode === 'flat';
+      const ready = stage.dataset.state === 'ready';
+      power.hidden = !!player || !flat;
+      on.hidden = !!player || flat || !ready;
+      off.hidden = !player;
+      load.hidden = !flat || stage.dataset.offer !== 'yes';
+    }
+
+    /** The 3D set over the poster; the plain TV keeps working whatever happens here. */
+    async function startStage() {
+      const canvas = stage.querySelector<HTMLCanvasElement>('[data-stage-canvas]')!;
+      stage.dataset.offer = 'no';
+      // with the player already on (Save-Data, then asked), the plain screen stays until the set is ready
+      if (!player) stage.dataset.mode = '3d';
+      stage.dataset.state = 'loading';
+      buttons();
+      const progress = (f: number) => (stageStatus.textContent = T.room.loading.replace('{p}', String(Math.round(f * 100))));
+      progress(0);
+      try {
+        const { startTvRoom } = await import('@/lib/tv-room');
+        const r = await startTvRoom(canvas, {
+          screen,
+          reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+          onProgress: progress,
+          onPower: () => (player ? switchOff() : switchOn()),
+        });
+        if (left) return r.dispose(); // the page was left while it loaded
+        room = r;
+        stage.dataset.mode = '3d';
+        stage.dataset.state = 'ready';
+        stageStatus.textContent = '';
+        r.setOn(!!player);
+      } catch (e) {
+        console.error('[tv] 3D set', e);
+        for (const k of ['width', 'height', 'borderRadius', 'transform'] as const) screen.style[k] = '';
+        stage.dataset.mode = 'flat';
+        stage.dataset.state = 'failed';
+        stageStatus.textContent = '';
+        say(T.room.failed);
+      }
+      buttons();
     }
 
     function drawGuide(t: number) {
@@ -223,11 +310,10 @@ const channels = data.channels;
 
     function switchOn() {
       if (player) return;
+      const pressed = document.activeElement;
       const t = now();
       const s = slotAt(channel(), t);
       screen.dataset.state = 'on';
-      power.hidden = true;
-      off.hidden = false;
       say(T.tuning);
       refused = '';
       player = new TvPlayer(playerBox, s.video.id, offsetIn(s, t), `${T.title}: ${s.video.title}`);
@@ -240,16 +326,20 @@ const channels = data.channels;
         refused = s.video.id;
         say(T.unavailable.replace('{t}', clockFmt.format(s.end)));
       });
+      room?.setOn(true);
+      buttons();
+      // the button that was pressed is gone: keep the keyboard on the set's controls
+      if (pressed === power || pressed === on) off.focus({ preventScroll: true });
     }
 
     function switchOff() {
       player?.destroy();
       player = null;
       screen.dataset.state = 'off';
-      power.hidden = false;
-      off.hidden = true;
       say('');
-      power.focus();
+      room?.setOn(false);
+      buttons();
+      (stage.dataset.mode === 'flat' ? power : on).focus({ preventScroll: true });
     }
 
     function tune(i: number) {
@@ -267,6 +357,8 @@ const channels = data.channels;
     }
 
     power.addEventListener('click', switchOn);
+    on.addEventListener('click', switchOn);
+    load.addEventListener('click', () => void startStage());
     off.addEventListener('click', switchOff);
     for (const b of channelButtons) b.addEventListener('click', () => tune(Number(b.dataset.channel)));
     document.addEventListener(
@@ -283,14 +375,24 @@ const channels = data.channels;
     document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && tick(), { signal });
 
     for (const b of channelButtons) b.setAttribute('aria-pressed', String(Number(b.dataset.channel) === current));
-    power.hidden = false;
     guide.hidden = false;
+    // the 3D set: not without WebGL 2, and with Save-Data only when asked
+    const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true;
+    if (!webgl2()) stage.dataset.mode = 'flat';
+    else if (saveData) {
+      stage.dataset.mode = 'flat';
+      stage.dataset.offer = 'yes';
+    } else void startStage();
+    buttons();
     tick();
     timer = window.setInterval(tick, 1000);
     stop = () => {
+      left = true;
       clearInterval(timer);
       player?.destroy();
       player = null;
+      room?.dispose();
+      room = null;
     };
 
     if (import.meta.env.DEV) {
@@ -336,7 +438,7 @@ const channels = data.channels;
     }
   }
 
-  /* ---- the set ------------------------------------------------------------- */
+  /* ---- the set: plain (flat) ------------------------------------------------ */
   .screen {
     position: relative;
     /* a CRT is 4:3; YouTube letterboxes the 16:9 videos inside, as old TVs did */
@@ -346,6 +448,111 @@ const channels = data.channels;
     border: var(--line) solid var(--ink);
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-lg);
+  }
+
+  .stage[data-mode='flat'] .stage__poster,
+  .stage[data-mode='flat'] .stage__canvas,
+  .stage[data-mode='flat'] .stage__status {
+    display: none;
+  }
+
+  /* ---- the set: 3D ---------------------------------------------------------- */
+  .stage[data-mode='3d'] {
+    position: relative;
+    aspect-ratio: 16 / 10;
+    overflow: hidden;
+    background: #0d0c0b;
+    border: var(--line) solid var(--ink);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-lg);
+  }
+
+  @media (max-width: 639px) {
+    .stage[data-mode='3d'] {
+      aspect-ratio: 4 / 5;
+    }
+  }
+
+  .stage__poster,
+  .stage__canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  .stage__poster {
+    object-fit: cover;
+  }
+
+  .stage__canvas {
+    opacity: 0;
+    transition: opacity 0.6s ease;
+    /* AgX "Medium High Contrast", as the Blender renders (three.js only has plain AgX) */
+    filter: contrast(1.14) saturate(1.06);
+  }
+
+  .stage[data-state='ready'] .stage__canvas {
+    opacity: 1;
+  }
+
+  /* the picture: tv-room.ts sets its size and bends it onto the tube (matrix3d) */
+  .stage[data-mode='3d'] .screen {
+    position: absolute;
+    top: 0;
+    left: 0;
+    aspect-ratio: auto;
+    transform-origin: 0 0;
+    border: 0;
+    box-shadow: none;
+    background: #000;
+  }
+
+  .stage[data-mode='3d']:not([data-state='ready']) .screen,
+  .stage[data-mode='3d'] .screen[data-state='off'] {
+    visibility: hidden;
+  }
+
+  .stage__status:empty {
+    display: none;
+  }
+
+  .stage__status {
+    position: absolute;
+    left: var(--space-3);
+    bottom: var(--space-3);
+    margin: 0;
+    padding: var(--space-1) var(--space-3);
+    color: #f3efe8;
+    background: rgb(0 0 0 / 0.6);
+    border-radius: 999px;
+    backdrop-filter: blur(6px);
+  }
+
+  .set__load {
+    margin-top: var(--space-3);
+    padding: var(--space-1) var(--space-3);
+    color: var(--ink);
+    font: inherit;
+    background: var(--surface);
+    border: 2px solid var(--ink);
+    border-radius: 999px;
+    cursor: pointer;
+  }
+
+  .set__load[hidden] {
+    display: none;
+  }
+
+  .set__load:focus-visible {
+    outline: 3px solid var(--c-purple);
+    outline-offset: 3px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .stage__canvas {
+      transition: none;
+    }
   }
 
   .screen__thumb,
