@@ -91,6 +91,13 @@ export default {
       }
     }
 
+    // The schedule page was removed (2026-12-08): old links go to the hub, the calendar feed is gone for good
+    if (url.hostname === CANONICAL_HOST && shortPath === '/schedule') {
+      url.pathname = '/hub';
+      return Response.redirect(url.toString(), 301);
+    }
+    if (url.hostname === CANONICAL_HOST && url.pathname === '/schedule.ics') return new Response('Gone', { status: 410 });
+
     if (url.hostname === CANONICAL_HOST && request.method === 'GET' && VIDEO_PAGES.includes(url.pathname)) {
       return withLatestVideo(request, env, ctx);
     }

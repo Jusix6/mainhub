@@ -26,7 +26,6 @@ import Bare from '@/layouts/Bare.astro';
 import BusinessCard from '@/components/BusinessCard.astro';
 import ProjectCard from '@/components/ProjectCard.astro';
 import UpdateCard from '@/components/UpdateCard.astro';
-import ScheduleItem from '@/components/ScheduleItem.astro';
 import LatestVideo from '@/components/LatestVideo.astro';
 import Sticker from '@/components/Sticker.astro';
 import Icon from '@/components/Icon.astro';
@@ -38,7 +37,6 @@ import { GAMES } from '@/data/games';
 import { getLinkType } from '@/data/linkTypes';
 import { getPublishedUpdates, updateSlug } from '@/lib/updates';
 import { getLatestVideo, getVideoCount } from '@/lib/youtube';
-import { getUpcomingAndPast } from '@/lib/schedule';
 
 const C = UI.creative;
 const N = C.names;
@@ -50,8 +48,6 @@ const updates = await getPublishedUpdates();
 const featured = projects.filter((p) => p.data.featured).slice(0, 4);
 const video = await getLatestVideo();
 const videoCount = await getVideoCount();
-const { upcoming } = await getUpcomingAndPast();
-const nextEvents = upcoming.slice(0, 3);
 
 const COLORS = [
   { id: 'yellow', v: '--c-yellow' },
@@ -77,16 +73,14 @@ const hubPlan = [
   heading(UI.fun.indexTitle, 0, 12),
   ...['colors', 'flag', 'the-button'].map((g, i) => [`g:${g}`, i * 4, 13, 4, 3]),
   heading(UI.library.indexTitle, 0, 16),
-  heading(UI.schedule.upcoming, 6, 16),
   ['library', 0, 17, 6, 3],
-  ['schedule', 6, 17, 6, 3],
-  heading(S.latestUpdates, 0, 20),
-  heading(S.latestVideo, 6, 20),
-  ['latest-update', 0, 21, 6, 2],
-  ...(updates[1] ? [[`u:${updateSlug(updates[1])}`, 0, 23, 6, 2]] : []),
-  ['video', 6, 21, 6, 4],
-  ['s:twitch', 6, 25, 3, 1],
-  ['s:youtube-main', 9, 25, 3, 1],
+  heading(S.latestUpdates, 6, 16),
+  ['latest-update', 6, 17, 6, 2],
+  ...(updates[1] ? [[`u:${updateSlug(updates[1])}`, 6, 19, 6, 2]] : []),
+  heading(S.latestVideo, 0, 20),
+  ['video', 0, 21, 6, 4],
+  ['s:twitch', 6, 21, 3, 1],
+  ['s:youtube-main', 9, 21, 3, 1],
 ];
 
 /** Stable short id for a social link: its type, plus the label when the type appears twice (the two YouTube channels). */
@@ -237,22 +231,6 @@ const socials = SITE.socials.map((s) => {
       </template>
     )
   }
-  <template data-tile="schedule" data-tab="news" data-name={N.schedule} data-sizes="6x3 4x4 6x4" data-fit="fill">
-    <div class="ct ct--schedule">
-      <p class="ct__label">{UI.schedule.upcoming}</p>
-      {
-        nextEvents.length ? (
-          <ul class="ct-list ct-list--gap">
-            {nextEvents.map((e, i) => (
-              <ScheduleItem event={e} project={e.data.project ? projectById.get(e.data.project.id) : undefined} index={i} compact />
-            ))}
-          </ul>
-        ) : (
-          <p>{UI.schedule.empty}</p>
-        )
-      }
-    </div>
-  </template>
   {
     updates.map((u) => (
       <template data-tile={`u:${updateSlug(u)}`} data-tab="news" data-name={u.data.title} data-sizes="6x2 4x3 6x3" data-fit="scale">
@@ -538,12 +516,6 @@ const socials = SITE.socials.map((s) => {
     font-family: var(--font-display);
     font-size: clamp(28px, 34cqh, 72px);
     line-height: 1;
-  }
-
-  .ct--schedule {
-    align-content: start;
-    gap: var(--space-2);
-    background: var(--bg);
   }
 
   .ct--heading {
