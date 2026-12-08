@@ -85,6 +85,8 @@ interface SaveData {
   /** Tree ages and deaths by cause, storyteller (v2, Update 2). */
   treeEnd?: string;
   deaths?: Sim['deaths'];
+  /** Farm animal deaths by cause (Update 5, phase B; missing in older saves). */
+  farmDeaths?: Sim['farmDeaths'];
   quietSince?: number;
   /** Works of art and legends (Phase 12). */
   works?: Work[];
@@ -166,6 +168,7 @@ export function save(sim: Sim, world: World): boolean {
     crop: toB64(world.crop),
     treeEnd: toB64(new Uint8Array(world.treeEnd.buffer)),
     deaths: sim.deaths,
+    farmDeaths: sim.farmDeaths,
     quietSince: sim.quietSince,
     humans: sim.humans.filter((h) => !h.dead).map((h) => ({ ...strip(h), rel: [...h.rel.entries()].map(([k, v]) => [k, Math.round(v)]) })),
     animals: sim.animals.filter((a) => !a.dead).map(strip),
@@ -407,6 +410,7 @@ export function load(sim: Sim, world: World): boolean {
   for (const [k, y] of d.fusionWatch ?? []) sim.fusionWatch.set(k, y);
   sim.works = d.works ?? [];
   sim.deaths = d.deaths ?? { total: {}, recent: [] };
+  sim.farmDeaths = d.farmDeaths ?? { total: {}, recent: [] };
   sim.quietSince = d.quietSince ?? sim.year;
   sim.nextWorkId = d.nextWorkId ?? 1;
   sim.legends = d.legends ?? [];

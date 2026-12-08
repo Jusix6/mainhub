@@ -1811,6 +1811,7 @@ export const UI = {
       countNum: 'How many at once (1 to 50)',
       lifeHint: 'Click on land to place a group, hold and drag to place more. [ and ] change how many. New people join the people whose land it is.',
       lifeFull: 'The island is full: at most {n} creatures at once.',
+      ownedBy: 'Owned by {v}',
       population: 'Population',
       villages: 'Villages',
       jobs: {
@@ -1846,6 +1847,21 @@ export const UI = {
           other: 'Other',
         },
         tip: '{c}: {n} deaths ({p} %) · last 50 years: {r}',
+      },
+      farmDeaths: {
+        title: 'Animal deaths by cause',
+        none: 'No sheep, chicken, cow or horse has died yet.',
+        causes: {
+          age: 'Old age',
+          hunted: 'Hunted',
+          wolf: 'Wolves',
+          slaughter: 'Slaughtered',
+          tamed: 'To the stable',
+          war: 'Fights & war',
+          disaster: 'Disasters',
+          other: 'Other',
+        },
+        tip: '{c}: {n} animals ({p} %) · last 50 years: {r}',
       },
       leagues: {
         title: 'Leagues',

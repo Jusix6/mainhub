@@ -170,8 +170,13 @@ export const BALANCE = {
     maxPens: 4,
     /** Kinds in the order a place wants them. */
     order: ['sheep', 'chicken', 'cow', 'horse'],
-    /** Animals per pen; more are slaughtered (food per animal). */
+    /** Animals per pen; more are slaughtered (food per animal), never below `keep` (Update 5). */
     limit: 8,
+    keep: 4,
+    /** A shepherd this close to the pen (tiles) keeps the wolves off (Update 5). */
+    guard: 8,
+    /** No hunting a wild kind with fewer than this many left on the map (Update 5; was 4). */
+    protect: 10,
     meat: { sheep: 5, chicken: 2, cow: 9, horse: 0 },
     /** Food per animal and year: wool, eggs, milk. */
     yield: { sheep: 0.6, chicken: 1, cow: 2, horse: 0 },

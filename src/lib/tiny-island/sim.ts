@@ -165,6 +165,8 @@ export class Sim {
   trains: Train[] = [];
   roadYear = 0;
   penYear = 0;
+  /** Update 5, phase B: how farm animals (sheep, chickens, cows, horses) died, like `deaths`. */
+  farmDeaths: { total: Record<string, number>; recent: [number, string][] } = { total: {}, recent: [] };
   /** Update 3, phase D: religions, the faith of most of each people (yearly), the year of the last prophet. */
   religions: Religion[] = [];
   nextReligionId = 1;
@@ -256,6 +258,7 @@ export class Sim {
     this.nextPlotId = 1;
     this.plotYear = 0;
     this.deaths = { total: {}, recent: [] };
+    this.farmDeaths = { total: {}, recent: [] };
     this.moments = [];
     this.quietSince = 1;
     this.nextWorkId = 1;
@@ -534,13 +537,13 @@ export class Sim {
     return kind === 'human' ? this.humans.length : this.animals.reduce((n, a) => n + (a.kind === kind ? 1 : 0), 0);
   }
 
-  /** The last few of a kind are left alone, so no animal dies out by hunting. */
+  /** The last few of a kind (fewer than `BALANCE.pens.protect`) are left alone, so no animal dies out by hunting. */
   huntable(kind: AnimalKind) {
     if (this.countTime !== this.time) {
       this.countTime = this.time;
       this.counts = { sheep: this.count('sheep'), chicken: this.count('chicken'), wolf: this.count('wolf'), horse: this.count('horse'), cow: this.count('cow') };
     }
-    return this.counts[kind] > 3;
+    return this.counts[kind] >= BALANCE.pens.protect;
   }
   private counts: Record<AnimalKind, number> = { sheep: 0, chicken: 0, wolf: 0, horse: 0, cow: 0 };
   private countTime = -1;
@@ -665,6 +668,7 @@ export class Sim {
       return;
     }
     a.dead = true;
+    if (a.kind !== 'human' && a.kind !== 'wolf') this.logAnimalDeath(a, cause);
     this.byIdMap.delete(a.id);
     // Warriors count the foes they beat, hunters the wolves (for legends)
     const killer = a.attacker !== undefined ? this.byIdMap.get(a.attacker) : undefined;
@@ -687,6 +691,20 @@ export class Sim {
       onDeath(a, this, cause);
     }
     this.puff(a.x, a.y - 0.2, 6, ['#ffffff', '#c7dcd0', '#f9c22b']);
+  }
+
+  /** Farm animal deaths by cause for the statistics (Update 5, phase B): people hunting or fighting, wolves, the butcher, … */
+  private logAnimalDeath(a: Animal, cause: string) {
+    let key = cause;
+    if (cause === 'human') {
+      const k = a.attacker !== undefined ? this.byIdMap.get(a.attacker) : undefined;
+      key = k?.kind === 'human' && (k as Human).task?.kind === 'gather' ? 'hunted' : 'war';
+    } else if (cause === 'fire' || cause === 'lava' || cause === 'storm' || cause === 'lightning') key = 'disaster';
+    else if (!['age', 'wolf', 'slaughter', 'tamed'].includes(cause)) key = 'other';
+    const d = this.farmDeaths;
+    d.total[key] = (d.total[key] ?? 0) + 1;
+    d.recent.push([this.year, key]);
+    while (d.recent.length && d.recent[0][0] < this.year - 50) d.recent.shift();
   }
 
   /** A main character: a ruler, a custom figure, a prophet, a favourite, a great fighter or rescuer (as the renderer names them). */

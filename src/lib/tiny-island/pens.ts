@@ -13,6 +13,17 @@
  *   milk, sheep wool (food and a little trade), horses go to the stable for
  *   riders. A full pen makes the place build another one.
  * - Wild animals stay wild; penned ones are not hunted by people.
+ *
+ * Update 5, phase B (the test run showed the pens stayed empty: the shepherd
+ * was the last job handed out, so nobody got it):
+ * - Every pen gets a shepherd right after the first farmers (jobs.ts).
+ * - Penned animals belong to the place (`penVillage`, "Owned by …" in the
+ *   hover label); people never hunt them, the stable takes wild horses only.
+ * - The herd grows past the limit and only the surplus goes to the butcher,
+ *   at least `P.keep` animals stay for breeding.
+ * - Wolves only go for pens without a stone wall and without a shepherd
+ *   close by (`guarded`); a lost feud costs half the herds (`stealHerds`),
+ *   they walk over to the winners' pens instead of dying.
  */
 import { BALANCE } from './balance';
 import { goTo, tileOf, type Animal, type Human } from './agents';
@@ -64,14 +75,15 @@ export function penTick(sim: Sim) {
       if (!b.animal) continue;
       const herd = penned(sim, b);
       const adults = herd.filter((a) => sim.time - a.born > 30);
-      // Young ones, one for every two grown animals, while there is room
-      for (let k = 0; k + 1 < adults.length && herd.length < P.limit; k += 2) {
+      // Young ones, one for every two grown animals (the surplus goes to the butcher below)
+      for (let k = 0; k + 1 < adults.length; k += 2) {
         const young = sim.addAnimal(b.animal, b.x + Math.round(sim.rand() * 2 - 1), b.y + Math.round(sim.rand() * 2 - 1), 0);
         young.pen = penId(sim, b);
         herd.push(young);
       }
-      // Too many: some go to the butcher (horses to the stable)
-      for (const a of herd.slice(P.limit)) {
+      // Too many: the oldest of the surplus go to the butcher (horses to the stable), the breeding stock stays
+      herd.sort((a, b) => a.born - b.born);
+      for (const a of herd.slice(0, Math.max(0, herd.length - Math.max(P.limit, P.keep)))) {
         if (b.animal === 'horse') v.horses = Math.min(P.stableMax, (v.horses ?? 0) + 1);
         else v.food += P.meat[b.animal];
         sim.kill(a, 'slaughter');
@@ -99,6 +111,48 @@ export function walled(sim: Sim, a: Animal) {
   const x = a.pen % sim.world.w;
   const y = Math.floor(a.pen / sim.world.w);
   return sim.villages.some((v) => v.buildings.some((b) => b.kind === 'pen' && b.x === x && b.y === y && b.stone));
+}
+
+/** The place that owns a penned animal (Update 5, phase B). */
+export function penVillage(sim: Sim, a: Animal): Village | undefined {
+  if (a.pen === undefined) return undefined;
+  const x = a.pen % sim.world.w;
+  const y = Math.floor(a.pen / sim.world.w);
+  return sim.villages.find((v) => !v.ruin && !v.merged && v.buildings.some((b) => b.kind === 'pen' && b.x === x && b.y === y));
+}
+
+/** Safe from wolves: a stone wall, or one of the place's shepherds close to the pen. */
+export function guarded(sim: Sim, a: Animal) {
+  if (a.pen === undefined) return false;
+  if (walled(sim, a)) return true;
+  const v = penVillage(sim, a);
+  if (!v) return false;
+  const x = (a.pen % sim.world.w) + 0.5;
+  const y = Math.floor(a.pen / sim.world.w) + 0.5;
+  return !!sim.nearest(x, y, P.guard, (o) => o.kind === 'human' && (o as Human).job === 'shepherd' && (o as Human).village === v.id);
+}
+
+/**
+ * A lost feud (war.ts `subdue`): half of each herd goes to a pen of the
+ * winners for the same kind with room, on the same land; the animals walk
+ * over by themselves. Returns how many changed hands.
+ */
+export function stealHerds(sim: Sim, from: Village, to: Village): number {
+  let n = 0;
+  for (const b of pensOf(from)) {
+    if (!b.animal) continue;
+    const dest = pensOf(to).find((p) => p.animal === b.animal && sim.world.sameLand(p.x, p.y, b.x, b.y));
+    if (!dest) continue;
+    const herd = penned(sim, b);
+    const room = P.limit + P.keep - penned(sim, dest).length;
+    for (const a of herd.slice(0, Math.min(room, Math.floor(herd.length / 2)))) {
+      a.pen = penId(sim, dest);
+      a.task = null;
+      a.path = null;
+      n++;
+    }
+  }
+  return n;
 }
 
 /** The middle of an animal's pen (tiles), if it has one. */

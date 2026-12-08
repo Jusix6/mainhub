@@ -118,6 +118,9 @@ function wanted(v: Village, s: Surroundings, adults: number, tools: boolean, sim
   // Less than two years of food in store: more hands for food (Update 2)
   const short = foodYears(v) < BALANCE.food.warnYears ? 1.5 : 1;
   add('farmer', Math.max(1, adults * 0.3 * short));
+  // Every pen gets its shepherd right after the first farmers (Update 5, phase B:
+  // handed out last, nobody was left for it and the pens stayed empty)
+  add('shepherd', pensOf(v).length);
   if (s.water) add('fisher', Math.max(1, adults * (v.people === 'coast' ? 0.25 : 0.12) * short));
   // A faith of nature spares the forest: half the woodcutters (Update 3)
   if (s.forest) add('woodcutter', Math.max(1, adults * (v.people === 'forest' ? 0.2 : 0.12) * (peopleBelieves(sim, v.people, 'nature') ? 0.5 : 1)));
@@ -129,9 +132,6 @@ function wanted(v: Village, s: Surroundings, adults: number, tools: boolean, sim
   if (adults >= 10) add('artist', 1);
   // A barracks (phase F) keeps a bigger standing army
   if (adults >= 8) add('soldier', hasBuilding(v, 'barracks') ? adults / 5 : adults / 8);
-  // Pens need a shepherd (Update 3)
-  const pens = pensOf(v).length;
-  if (pens) add('shepherd', Math.max(1, pens / 2));
   return out;
 }
 

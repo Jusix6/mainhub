@@ -8,7 +8,7 @@
  */
 import { ageOf, approach, dist, goTo, randomSpot, tileOf, walk, type Agent, type Animal, type Task, type TaskKind, hasPower, type Human } from './agents';
 import { CAPS, type Sim } from './sim';
-import { penHome, walled } from './pens';
+import { guarded, penHome } from './pens';
 
 function setTask(a: Animal, task: Task | null) {
   a.task = task;
@@ -117,8 +117,8 @@ function thinkWolf(w: Animal, sim: Sim) {
   if (w.task?.kind === 'hunt' || w.task?.kind === 'flee') return;
 
   if (w.hunger < 45) {
-    // Penned animals behind a stone wall are out of reach (Update 3)
-    let prey: Agent | null = sim.nearest(w.x, w.y, 20, (o) => (o.kind === 'sheep' || o.kind === 'chicken') && sim.huntable(o.kind) && !walled(sim, o as Animal));
+    // Penned animals behind a stone wall (Update 3) or with their shepherd close by (Update 5) are out of reach
+    let prey: Agent | null = sim.nearest(w.x, w.y, 20, (o) => (o.kind === 'sheep' || o.kind === 'chicken') && sim.huntable(o.kind) && !guarded(sim, o as Animal));
     // Very hungry: someone who is alone will do
     if (!prey && w.hunger < 30) {
       prey = sim.nearest(w.x, w.y, 12, (o) => o.kind === 'human' && !hasPower(o as Human, 'wolfWhisperer') && sim.near(o.x, o.y, 4, (n) => n.kind === 'human').length === 1);

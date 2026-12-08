@@ -6,7 +6,8 @@
  * the input on the map (drag to move, wheel / pinch to zoom, paint with a
  * brush, click to place) and the little label over whoever the mouse is on.
  */
-import { ageOf, type AnimalKind, type Human, type People } from './agents';
+import { ageOf, type Animal, type AnimalKind, type Human, type People } from './agents';
+import { penVillage } from './pens';
 import type { Camera } from './camera';
 import { SPEEDS, type Sim, type Speed } from './sim';
 import { loyaltyOf } from './kingdoms';
@@ -29,6 +30,8 @@ export interface Strings {
   kingdoms: { realm: Record<'capital' | 'vassal' | 'free', string> };
   /** Update 5: the Life tools stopped at the creature limit ({n}). */
   lifeFull: string;
+  /** Update 5: the hover label of a penned animal. */
+  ownedBy: string;
 }
 
 type LifeTool = 'human' | AnimalKind;
@@ -391,7 +394,8 @@ export class Controls {
       const job = h.job ? ` · ${this.S.jobs[h.job]}` : '';
       text = `${h.name} · ${village ? village.name : this.S.peoples[h.people]}${job} · ${age} · ${this.S.doing[h.doing] ?? h.doing}`;
     } else {
-      text = `${this.S.life[who!.kind as AnimalKind]} · ${this.S.age.replace('{n}', String(Math.floor(ageOf(who!, this.sim.time))))}`;
+      const owner = penVillage(this.sim, who as Animal);
+      text = `${this.S.life[who!.kind as AnimalKind]} · ${this.S.age.replace('{n}', String(Math.floor(ageOf(who!, this.sim.time))))}${owner ? ` · ${this.S.ownedBy.replace('{v}', owner.name)}` : ''}`;
     }
     if (text !== this.tipFor) {
       tip.textContent = text;

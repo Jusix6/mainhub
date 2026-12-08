@@ -46,6 +46,7 @@ import { faithMood, holyWarWon, peopleBelieves } from './religion';
 import { celebrate } from './culture';
 import { refOf, RIVAL, relOf, story } from './social';
 import type { Village } from './villages';
+import { stealHerds } from './pens';
 
 export interface War {
   a: People;
@@ -840,6 +841,8 @@ function subdue(sim: Sim, v: Village, by: Human) {
       v[res] -= n;
       winner[res] += n;
     }
+    // Half of the herds are driven off to the winners' pens, not killed (Update 5, phase B)
+    stealHerds(sim, v, winner);
   }
   v.leader = undefined;
   for (const h of sim.humans) if (h.village === v.id) story(h, sim, 'conquered', v.name);

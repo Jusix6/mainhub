@@ -271,6 +271,8 @@ export interface PanelStrings {
   };
   leagues: { title: string; none: string; names: { people: Record<string, string>; city: string }; council: string; since: string; plots: string; plotsNone: string; member: string };
   deaths: { none: string; causes: Record<string, string>; tip: string };
+  /** Update 5, phase B: the same for farm animals. */
+  farmDeaths: { none: string; causes: Record<string, string>; tip: string };
   stats: Record<string, string>;
   powers: Record<string, { name: string; does: string }>;
   culture: {
@@ -382,6 +384,7 @@ export class Panels {
   private leaguesShown = '';
   private cultureShown = '';
   private deathsShown = '';
+  private farmDeathsShown = '';
 
   constructor(
     private readonly root: HTMLElement,
@@ -908,11 +911,18 @@ export class Panels {
   private renderDeaths() {
     const box = this.root.querySelector<HTMLElement>('[data-deaths]');
     if (!box || box.closest('[hidden]')) return;
-    const D = this.S.deaths;
-    const total = this.sim.deaths.total;
+    this.deathsShown = this.deathBars(box, this.sim.deaths, this.S.deaths, this.deathsShown);
+    // Update 5, phase B: sheep, chickens, cows and horses
+    const farm = this.root.querySelector<HTMLElement>('[data-farm-deaths]');
+    if (farm) this.farmDeathsShown = this.deathBars(farm, this.sim.farmDeaths, this.S.farmDeaths, this.farmDeathsShown);
+  }
+
+  /** The bars of one list of causes; returns the html now shown. */
+  private deathBars(box: HTMLElement, data: Sim['deaths'], D: PanelStrings['deaths'], shown: string): string {
+    const total = data.total;
     const all = Object.values(total).reduce((n, x) => n + x, 0);
     const recent = new Map<string, number>();
-    for (const [, c] of this.sim.deaths.recent) recent.set(c, (recent.get(c) ?? 0) + 1);
+    for (const [, c] of data.recent) recent.set(c, (recent.get(c) ?? 0) + 1);
     const rows = Object.entries(total)
       .filter(([, n]) => n > 0)
       .sort((a, b) => b[1] - a[1]);
@@ -930,10 +940,8 @@ export class Panels {
           })
           .join('')
       : `<li class="ti-d__none">${esc(D.none)}</li>`;
-    if (html !== this.deathsShown) {
-      this.deathsShown = html;
-      box.innerHTML = html;
-    }
+    if (html !== shown) box.innerHTML = html;
+    return html;
   }
 
   /** Phase F: "⚔️ Archer in the Iron Host of Bram" and "🎖️ Veteran of the Battle of Ashfell · the Scarred". */

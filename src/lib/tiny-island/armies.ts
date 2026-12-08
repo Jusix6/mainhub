@@ -21,7 +21,7 @@
  *  - Horses: wild horses roam the grass; a place tames the ones that come
  *    close (one a year), and they breed in the stable. Riders take them along.
  */
-import { ageOf, has, stage, stat, type Human } from './agents';
+import { ageOf, has, stage, stat, type Animal, type Human } from './agents';
 import { ageIndex, knows } from './inventions';
 import type { Sim } from './sim';
 import { refOf, story } from './social';
@@ -241,7 +241,8 @@ export function stables(sim: Sim) {
     const horses = v.horses ?? 0;
     if (horses >= 2 && horses < cap && sim.rand() < 0.25) v.horses = horses + 1;
     if ((v.horses ?? 0) >= cap) continue;
-    const wild = sim.nearest(v.x + 0.5, v.y + 0.5, 15, (o) => o.kind === 'horse');
+    // Wild horses only: those in a paddock already belong to someone (Update 5)
+    const wild = sim.nearest(v.x + 0.5, v.y + 0.5, 15, (o) => o.kind === 'horse' && (o as Animal).pen === undefined);
     if (wild) {
       sim.kill(wild, 'tamed');
       v.horses = (v.horses ?? 0) + 1;

@@ -15,7 +15,7 @@ import { FARM_TIME, farmSpot, HARVEST, jobUrge, smithTask, toolFactor, wearTools
 import { hasBuilding } from './town';
 import { knows, progressWork } from './inventions';
 import { BALANCE } from './balance';
-import { catchAnimal, herdWork } from './pens';
+import { catchAnimal, herdWork, keepsPens } from './pens';
 import { believes, nextPilgrimage, pilgrimSite, preach, preachTarget } from './religion';
 import { perform, performSpot, visitGain, visitSpot } from './society';
 import { douse, nearestFire } from './disasters';
@@ -440,9 +440,12 @@ function startGather(h: Human, sim: Sim): boolean {
     }
   }
   const adult = stage(h, sim.time) !== 'child';
-  // Penned animals belong to a place; cows are game too; a faith of nature does not hunt (Update 3)
+  // Penned animals belong to a place; cows are game too; a faith of nature does not hunt (Update 3).
+  // A place with pens only hunts when its stores run low (Update 5, phase B)
+  const home = villageOf(h, sim);
+  const herding = !!home && !home.ruin && keepsPens(home) && foodYears(home) >= BALANCE.food.warnYears;
   const prey =
-    adult && !believes(sim, h, 'nature')
+    adult && !herding && !believes(sim, h, 'nature')
       ? sim.nearest(h.x, h.y, R, (o) => (o.kind === 'sheep' || o.kind === 'chicken' || o.kind === 'cow') && (o as Animal).pen === undefined && sim.huntable(o.kind))
       : null;
 
@@ -905,7 +908,8 @@ export function actHuman(h: Human, sim: Sim, dt: number) {
     case 'gather': {
       if (task.source === 'hunt') {
         const prey = sim.byId(task.target);
-        if (!prey) return end(h);
+        // Caught by a shepherd on the way: it belongs to a place now (Update 5)
+        if (!prey || (prey.kind !== 'human' && (prey as Animal).pen !== undefined)) return end(h);
         if (dist(h, prey) > 0.9) {
           chase(h, sim, prey, dt, speed);
           return;
