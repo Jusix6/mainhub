@@ -16,7 +16,8 @@
  * collapsing when switched off. While it snows the player is only transparent
  * (opacity 0): Chrome throttles a visibility:hidden cross-origin frame and
  * YouTube then never starts the next video.
- * Not launched yet: noindex, not in the sitemap, not linked (TODO: phase 6).
+ * Phase 6: launched. In the sitemap, the Videos tiles lead here (categories.ts),
+ * OG image src/assets/tv/tv-og.jpg, update post 2026-12-08-jxsi-tv.
  *
  * Nothing is drawn over the player (YouTube's rules): messages go below it.
  * The screen is 4:3 like a CRT, which also keeps the player at least 200 px
@@ -26,9 +27,12 @@ import { readdirSync, statSync } from 'node:fs';
 import { Image } from 'astro:assets';
 import Base from '@/layouts/Base.astro';
 import Icon from '@/components/Icon.astro';
+import { SITE } from '@/data/site';
 import { UI } from '@/data/ui';
+import { breadcrumbs } from '@/lib/schema';
 import data from '@/data/tv.json';
 import poster from '@/assets/tv/room/poster.png';
+import og from '@/assets/tv/tv-og.jpg';
 
 const T = UI.tv;
 const channels = data.channels;
@@ -41,9 +45,26 @@ const roomMb = Math.max(
       .reduce((n, f) => n + statSync(`src/assets/tv/room/${f}`).size, 0) / 1e6,
   ),
 );
+
+const url = new URL('/tv', SITE.url).href;
+const ogImage = new URL(og.src, SITE.url).href;
+const jsonLd = [
+  breadcrumbs([
+    ['Home', new URL('/hub', SITE.url).href],
+    [T.title, url],
+  ]),
+  {
+    '@context': 'https://schema.org',
+    '@type': 'CollectionPage',
+    name: `${T.title} · ${SITE.name}`,
+    url,
+    description: T.description,
+    hasPart: channels.map((c) => ({ '@type': 'CreativeWorkSeries', name: c.name, url: `https://www.youtube.com/playlist?list=${c.playlist}` })),
+  },
+];
 ---
 
-<Base title={T.title} description={T.description} noIndex>
+<Base title={T.title} description={T.description} jsonLd={jsonLd} image={ogImage}>
   <section class="container tv" data-tv>
     <h1>
       <span class="marker" style="--marker: var(--c-orange)">{T.title}</span>

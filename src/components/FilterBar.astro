@@ -10,8 +10,11 @@ import { STATUSES } from '@/data/statuses';
 import { UI } from '@/data/ui';
 import Icon from './Icon.astro';
 
-/** Music has a page of its own: the Music filter points there. */
-const music = getCategory('music');
+/** Music and Videos have pages of their own (/music, /tv): their filters point there. */
+const callouts = [
+  { cat: getCategory('music'), text: UI.music },
+  { cat: getCategory('videos'), text: UI.tv },
+];
 ---
 
 <div class="filters" data-filter-bar>
@@ -48,11 +51,17 @@ const music = getCategory('music');
     </div>
   </fieldset>
 
-  <a class="room" href={music.href} data-cat-callout={music.slug} style={`--chip: var(${music.color})`} hidden>
-    <Icon name={music.icon} size={22} />
-    <span class="room__text">{UI.music.callout}</span>
-    <span class="room__cta">{UI.music.calloutCta} <Icon name="arrow" size={18} /></span>
-  </a>
+  {
+    callouts.map(({ cat, text }) => (
+      <a class="room" href={cat.href} data-cat-callout={cat.slug} style={`--chip: var(${cat.color})`} hidden>
+        <Icon name={cat.icon} size={22} />
+        <span class="room__text">{text.callout}</span>
+        <span class="room__cta">
+          {text.calloutCta} <Icon name="arrow" size={18} />
+        </span>
+      </a>
+    ))
+  }
 </div>
 
 <style>

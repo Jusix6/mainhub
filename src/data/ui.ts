@@ -90,6 +90,8 @@ export const UI = {
     volume: 'Volume',
     mute: 'Mute',
     muted: 'muted',
+    callout: 'Watch my videos on JXSI TV, around the clock',
+    calloutCta: 'Go to JXSI TV',
     room: {
       alt: 'A walnut TV from the seventies with rabbit-ear antennas on a low walnut bench, a video recorder showing 12:00 and four tapes in its open shelf, a mushroom lamp, a snake plant and a framed test card on the wall.',
       loading: 'Warming up the set… {p}%',

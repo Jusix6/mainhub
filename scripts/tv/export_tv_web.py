@@ -56,6 +56,7 @@ def env_map():
     """A 360° picture of the corner from just in front of the screen: the reflections in the glass and knobs."""
     s = bpy.context.scene
     hide = list(bpy.data.collections["TV"].all_objects) + [bpy.data.objects["tv"]]
+    was = {o.name: o.hide_render for o in hide}  # the boolean cutter stays hidden afterwards
     for o in hide:
         o.hide_render = True
     cam = bpy.data.cameras.new("EnvCam")
@@ -77,7 +78,7 @@ def env_map():
     s.view_settings.view_transform = "AgX"
     bpy.data.objects.remove(co, do_unlink=True)
     for o in hide:
-        o.hide_render = False
+        o.hide_render = was[o.name]
 
 
 def export(col):
@@ -163,6 +164,13 @@ def prepare(samples):
 E["members"], E["env_map"], E["export"] = members, env_map, export
 
 
+def render_poster():
+    """The page's poster (screen off; shot() leaves the "Web" copies out). The boolean
+    cutter must stay hidden, or it covers the tube in white."""
+    bpy.data.objects["TV_ScreenCutter"].hide_render = True
+    return B["shot"]("main")
+
+
 def run(samples=None):
     """Builds the corner, bakes every group, writes env map and glb, renders the poster (screen off)."""
     for name in ("Cube", "Light", "Camera"):
@@ -178,7 +186,7 @@ def run(samples=None):
         E["bake_group"](name)
         print("BAKED", name, flush=True)
     files = E["finish"]()
-    poster = B["shot"]("main")
+    poster = render_poster()
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(ROOT, "tv-3d", "tv.blend"))
     return files, poster
 
@@ -186,5 +194,8 @@ def run(samples=None):
 if __name__ != "lib":
     import sys
 
+    if "--poster" in sys.argv:  # only the poster again, from the saved tv-3d/tv.blend
+        render_poster()
+        raise SystemExit
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     result = run(int(args[0]) if args else None)  # `-- 64` for a quick test

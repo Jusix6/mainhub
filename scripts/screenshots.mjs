@@ -18,6 +18,8 @@
  *   ]
  * }
  *
+ * Optional "mobile": false keeps narrow sizes a desktop browser (phones may refuse
+ * autoplay with sound, e.g. in the YouTube player on /tv).
  * Optional "media" emulates CSS media features for the whole run (headless Chrome
  * says prefers-reduced-motion: reduce, which switches animations off).
  * "js" is the body of an async function run in the page: it may await and
@@ -79,7 +81,7 @@ try {
       pending.set(i, r);
       ws.send(JSON.stringify({ id: i, method, params }));
     });
-  const size = (w, h) => send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: w < 600 });
+  const size = (w, h) => send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: cfg.mobile ?? w < 600 });
   const go = async (url) => {
     const before = loads;
     await send('Page.navigate', { url });
