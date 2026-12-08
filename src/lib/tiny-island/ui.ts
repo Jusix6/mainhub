@@ -1,6 +1,7 @@
 /**
  * Everything the player touches: the bar at the bottom and its windows
- * (Build with tabs for tools, brush size, random island and placing life;
+ * (Build with tabs for tools, brush size and shape, random island and placing
+ * life in groups;
  * Rules; World with its tabs), the speed buttons, clock and population,
  * the input on the map (drag to move, wheel / pinch to zoom, paint with a
  * brush, click to place) and the little label over whoever the mouse is on.
@@ -13,6 +14,7 @@ import { placeCharacter, saveTemplate, type Template } from './characters';
 import { festiveAt, worksIn } from './culture';
 import type { Village } from './villages';
 import { TERRAIN_BY_KEY, TILE, type TerrainKey, type World } from './world';
+import { BRUSH, brushTiles, clampInt, COUNT, CREATURE_LIMIT, loadPrefs, savePrefs, spawnGroup, spreadOf, type BrushShape } from './brush';
 
 export interface Strings {
   year: string;
@@ -25,6 +27,8 @@ export interface Strings {
   tiers: Record<string, string>;
   buildings: Record<string, string>;
   kingdoms: { realm: Record<'capital' | 'vassal' | 'free', string> };
+  /** Update 5: the Life tools stopped at the creature limit ({n}). */
+  lifeFull: string;
 }
 
 type LifeTool = 'human' | AnimalKind;
@@ -42,8 +46,6 @@ const DISASTER_TOOLS: readonly string[] = ['lightning', 'volcano', 'hurricane', 
 const isDisaster = (t: Tool): t is DisasterTool => DISASTER_TOOLS.includes(t);
 const LIFE_TOOLS: readonly string[] = ['human', 'sheep', 'chicken', 'wolf', 'horse', 'cow'];
 const isLife = (t: Tool): t is LifeTool => LIFE_TOOLS.includes(t);
-const SIZES = { s: 0, m: 2, l: 4 } as const;
-type Size = keyof typeof SIZES;
 
 export interface UiHooks {
   /** The player asked for a new random island. */
@@ -69,7 +71,8 @@ export interface UiHooks {
 
 export class Controls {
   tool: Tool = 'move';
-  size: Size = 'm';
+  /** Update 5, phase A: brush 1–30 tiles across, round or square; Life places groups of 1–50 (brush.ts). */
+  private prefs = loadPrefs();
   people: People = 'coast';
   /** Last mouse position on the map (screen px), for the hover label. */
   private mouse: { x: number; y: number } | null = null;
@@ -78,7 +81,10 @@ export class Controls {
   hover: { x: number; y: number } | null = null;
   private readonly ac = new AbortController();
   private readonly pointers = new Map<number, { x: number; y: number }>();
-  private mode: 'none' | 'pan' | 'paint' | 'pinch' = 'none';
+  private mode: 'none' | 'pan' | 'paint' | 'pinch' | 'spawn' = 'none';
+  /** Where the last group of a Life stroke went down (tiles). */
+  private lastSpawn: { x: number; y: number } | null = null;
+  private fullTimer = 0;
   private lastTile: { x: number; y: number } | null = null;
   private pinch = { dist: 0, mx: 0, my: 0 };
   /** Where a press started, to tell a tap from a drag. */
@@ -100,6 +106,7 @@ export class Controls {
     private readonly hooks: UiHooks,
   ) {
     this.bindToolbar();
+    this.bindAmounts();
     this.bindMap();
     this.bindKeys();
     this.renderSpeed();
@@ -130,7 +137,7 @@ export class Controls {
     });
     this.on(root, 'click', (e) => {
       const el = (e.target as Element).closest<HTMLElement>(
-        '[data-tool], [data-size], [data-speed], [data-tab], [data-random], [data-people], [data-win-open], [data-win-close], [data-drop-tool], [data-borders], [data-heatwave], [data-cinema]',
+        '[data-tool], [data-brush-shape], [data-speed], [data-tab], [data-random], [data-people], [data-win-open], [data-win-close], [data-drop-tool], [data-borders], [data-heatwave], [data-cinema]',
       );
       if (!el) return;
       if (el.hasAttribute('data-cinema')) {
@@ -154,9 +161,8 @@ export class Controls {
       } else if (el.dataset.tool) {
         this.tool = el.dataset.tool as Tool;
         this.renderTool();
-      } else if (el.dataset.size) {
-        this.size = el.dataset.size as Size;
-        this.renderTool();
+      } else if (el.dataset.brushShape) {
+        this.setPrefs({ shape: el.dataset.brushShape as BrushShape });
       } else if (el.dataset.speed) {
         this.setSpeed(Number(el.dataset.speed) as Speed);
       } else if (el.dataset.tab && !el.hasAttribute('aria-disabled')) {
@@ -165,6 +171,67 @@ export class Controls {
         this.hooks.onRandom();
       }
     });
+  }
+
+  /** Update 5: the brush size and the Life count, each a slider plus a number field that follow each other. */
+  private bindAmounts() {
+    for (const [attr, key] of [
+      ['data-brush-size', 'size'],
+      ['data-count', 'count'],
+    ] as const) {
+      this.root.querySelectorAll<HTMLInputElement>(`[${attr}]`).forEach((input) => {
+        const set = () => {
+          if (input.value === '') return;
+          this.setPrefs({ [key]: Number(input.value) }, input);
+        };
+        this.on(input, 'input', set);
+        // A number field left empty or out of range shows the value in use again
+        this.on(input, 'change', () => this.renderAmounts());
+      });
+    }
+  }
+
+  /** Changes brush size, shape or count (clamped), remembers them and shows them (except in the field being typed in). */
+  private setPrefs(change: Partial<{ size: number; shape: BrushShape; count: number }>, typing?: HTMLInputElement) {
+    const p = this.prefs;
+    if (change.size !== undefined) p.size = clampInt(change.size, BRUSH.min, BRUSH.max);
+    if (change.count !== undefined) p.count = clampInt(change.count, COUNT.min, COUNT.max);
+    if (change.shape) p.shape = change.shape;
+    savePrefs(p);
+    this.renderAmounts(typing);
+  }
+
+  private renderAmounts(typing?: HTMLInputElement) {
+    const p = this.prefs;
+    this.root.querySelectorAll<HTMLInputElement>('[data-brush-size]').forEach((i) => i !== typing && (i.value = String(p.size)));
+    this.root.querySelectorAll<HTMLInputElement>('[data-count]').forEach((i) => i !== typing && (i.value = String(p.count)));
+    this.root.querySelectorAll<HTMLElement>('[data-brush-shape]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.brushShape === p.shape)));
+  }
+
+  /** [ ] / Alt + wheel: one step (Shift: five) on the brush, or on the count while a Life tool is in hand. */
+  private stepAmount(dir: number, big: boolean) {
+    const step = dir * (big ? 5 : 1);
+    if (isLife(this.tool)) this.setPrefs({ count: this.prefs.count + step });
+    else this.setPrefs({ size: this.prefs.size + step });
+  }
+
+  /** "The island is full" for a few seconds. */
+  private showFull() {
+    const el = this.root.querySelector<HTMLElement>('[data-life-full]');
+    if (!el) return;
+    el.textContent = this.S.lifeFull.replace('{n}', String(CREATURE_LIMIT));
+    el.hidden = false;
+    window.clearTimeout(this.fullTimer);
+    this.fullTimer = window.setTimeout(() => (el.hidden = true), 3500);
+  }
+
+  /** A group of the Life tool in hand at a tile. */
+  private spawnAt(t: { x: number; y: number }) {
+    if (!isLife(this.tool)) return;
+    // A person joins the people of the land it is placed on (Update 3: no choosing)
+    const res = spawnGroup(this.sim, this.tool, t.x, t.y, this.prefs.count);
+    if (res.full) this.showFull();
+    if (res.placed) this.lastSpawn = t;
   }
 
   /** A tab inside a window (Build or World): only that window's tabs and panels change. */
@@ -210,7 +277,7 @@ export class Controls {
     const hint = this.root.querySelector<HTMLElement>('[data-place-hint]');
     if (hint) hint.hidden = this.tool !== 'character';
     this.root.querySelectorAll<HTMLElement>('[data-tool]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tool === this.tool)));
-    this.root.querySelectorAll<HTMLElement>('[data-size]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.size === this.size)));
+    this.renderAmounts();
     this.root.querySelectorAll<HTMLElement>('[data-people]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.people === this.people)));
     this.root.dataset.tool = this.tool;
     // With the Build window closed, the bar shows the brush in hand
@@ -260,9 +327,12 @@ export class Controls {
     this.hooks.onPlaced(h.id);
   }
 
-  brush() {
+  brush(): { x: number; y: number; size: number; shape: BrushShape } | null {
     if (this.tool === 'move' || !this.hover || this.mode === 'pan' || this.mode === 'pinch') return null;
-    return { ...this.hover, r: isLife(this.tool) || this.tool === 'character' || isDisaster(this.tool) ? 0 : SIZES[this.size] };
+    // Life: the area the group spreads over; one tile for a character or a disaster
+    if (isLife(this.tool)) return { ...this.hover, size: spreadOf(this.prefs.count) * 2 + 1, shape: 'round' };
+    if (this.tool === 'character' || isDisaster(this.tool)) return { ...this.hover, size: 1, shape: 'square' };
+    return { ...this.hover, size: this.prefs.size, shape: this.prefs.shape };
   }
 
   /** Population counters, only touched when a number changes. */
@@ -347,15 +417,15 @@ export class Controls {
   private paintTo(tile: { x: number; y: number }) {
     if (this.tool === 'move' || this.tool === 'character' || isLife(this.tool) || isDisaster(this.tool)) return;
     const t = TERRAIN_BY_KEY[this.tool];
-    const r = SIZES[this.size];
+    const { size, shape } = this.prefs;
+    const dab = (x: number, y: number) => {
+      for (const [tx, ty] of brushTiles(x, y, size, shape)) this.world.set(tx, ty, t);
+    };
     const from = this.lastTile ?? tile;
-    const steps = Math.max(Math.abs(tile.x - from.x), Math.abs(tile.y - from.y), 1);
-    for (let i = 1; i <= steps; i++) {
-      const x = Math.round(from.x + ((tile.x - from.x) * i) / steps);
-      const y = Math.round(from.y + ((tile.y - from.y) * i) / steps);
-      this.world.paint(x, y, r, t);
-    }
-    if (!this.lastTile) this.world.paint(tile.x, tile.y, r, t);
+    // Big brushes need fewer dabs along the stroke
+    const steps = Math.max(Math.ceil(Math.max(Math.abs(tile.x - from.x), Math.abs(tile.y - from.y)) / Math.max(1, Math.floor(size / 4))), 1);
+    for (let i = 1; i <= steps; i++) dab(Math.round(from.x + ((tile.x - from.x) * i) / steps), Math.round(from.y + ((tile.y - from.y) * i) / steps));
+    if (!this.lastTile) dab(tile.x, tile.y);
     this.lastTile = tile;
   }
 
@@ -393,10 +463,10 @@ export class Controls {
         this.hooks.onDisaster?.(this.tool, t.x, t.y);
         this.mode = 'none';
       } else if (!pan && isLife(this.tool)) {
-        const t = this.tileAt(p.x, p.y);
-        // A person joins the people of the land it is placed on (Update 3: no choosing)
-        this.sim.place(this.tool, t.x, t.y);
-        this.mode = 'none';
+        // Update 5: a group per click; holding and dragging places more, a little apart
+        this.lastSpawn = null;
+        this.spawnAt(this.tileAt(p.x, p.y));
+        this.mode = 'spawn';
       } else if (!pan) {
         this.lastTile = null;
         this.paintTo(this.tileAt(p.x, p.y));
@@ -429,6 +499,10 @@ export class Controls {
         this.cam.pan(p.x - prev.x, p.y - prev.y);
       } else if (this.mode === 'paint') {
         this.paintTo(this.tileAt(p.x, p.y));
+      } else if (this.mode === 'spawn') {
+        const t = this.tileAt(p.x, p.y);
+        const gap = Math.max(3, spreadOf(this.prefs.count) * 2 + 1);
+        if (!this.lastSpawn || Math.hypot(t.x - this.lastSpawn.x, t.y - this.lastSpawn.y) >= gap) this.spawnAt(t);
       }
     });
 
@@ -442,6 +516,7 @@ export class Controls {
       if (this.pointers.size === 0) {
         this.mode = 'none';
         this.lastTile = null;
+        this.lastSpawn = null;
         this.root.classList.remove('is-panning');
       } else if (this.mode === 'pinch' && this.pointers.size === 1) {
         // One finger left after a pinch: keep moving, never paint by accident
@@ -462,6 +537,12 @@ export class Controls {
       'wheel',
       (e) => {
         e.preventDefault();
+        // Alt + wheel: brush size (or how many, with a Life tool) instead of zoom
+        if (e.altKey && this.tool !== 'move') {
+          const d = e.deltaY || e.deltaX;
+          if (d) this.stepAmount(d < 0 ? 1 : -1, e.shiftKey);
+          return;
+        }
         const p = this.local(e);
         this.cam.zoomAt(Math.exp(-e.deltaY * 0.0015), p.x, p.y);
       },
@@ -496,6 +577,11 @@ export class Controls {
         this.hooks.onBorders?.();
       } else if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'c') {
         this.root.querySelector<HTMLElement>('.ti__bar [data-chron-toggle]')?.click();
+      } else if (e.key === '[' || e.key === '{' || e.code === 'BracketLeft') {
+        // [ ] change the brush (or how many); with AltGr on Swiss keyboards too, Shift = steps of 5
+        this.stepAmount(-1, e.shiftKey);
+      } else if (e.key === ']' || e.key === '}' || e.code === 'BracketRight') {
+        this.stepAmount(1, e.shiftKey);
       } else if (e.key === '+' || e.key === '=') {
         this.cam.zoomAt(1.25, this.cam.vw / 2, this.cam.vh / 2);
       } else if (e.key === '-') {

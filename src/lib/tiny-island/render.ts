@@ -5,6 +5,7 @@
  * then people, animals, graves and puffs, the brush outline and the glow of
  * windows and fires go on top (no nights since Update 3). Figures are tiny pixel sprites drawn from strings.
  */
+import { brushTiles, type BrushShape } from './brush';
 import { GREY_HAIR, hasPower, PEOPLE_COLORS, stage, type Agent, type Human, type Look, type People, type Power, type Thought } from './agents';
 import type { Camera } from './camera';
 import { COLORS, paintTile, prepareLook, treeOf } from './tiles';
@@ -622,8 +623,43 @@ export class Renderer {
 
   /* ---- screen ---------------------------------------------------------------- */
 
+  /**
+   * The brush (Update 5): exactly the tiles it hits, lightly filled, with one
+   * outline around the whole shape (not a box per tile).
+   */
+  private drawBrush(brush: { x: number; y: number; size: number; shape: BrushShape }, cam: Camera) {
+    const ctx = this.ctx;
+    const tiles = brushTiles(brush.x, brush.y, brush.size, brush.shape);
+    const lo = -Math.floor((brush.size - 1) / 2);
+    const n = brush.size;
+    const inside = new Uint8Array(n * n);
+    for (const [x, y] of tiles) inside[(y - brush.y - lo) * n + (x - brush.x - lo)] = 1;
+    const at = (x: number, y: number) => x >= 0 && y >= 0 && x < n && y < n && inside[y * n + x] === 1;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+    for (const [x, y] of tiles) ctx.fillRect(x * TILE, y * TILE, TILE, TILE);
+    ctx.beginPath();
+    const ox = (brush.x + lo) * TILE;
+    const oy = (brush.y + lo) * TILE;
+    for (let y = 0; y < n; y++)
+      for (let x = 0; x < n; x++) {
+        if (!at(x, y)) continue;
+        const px = ox + x * TILE;
+        const py = oy + y * TILE;
+        if (!at(x, y - 1)) (ctx.moveTo(px, py), ctx.lineTo(px + TILE, py));
+        if (!at(x, y + 1)) (ctx.moveTo(px, py + TILE), ctx.lineTo(px + TILE, py + TILE));
+        if (!at(x - 1, y)) (ctx.moveTo(px, py), ctx.lineTo(px, py + TILE));
+        if (!at(x + 1, y)) (ctx.moveTo(px + TILE, py), ctx.lineTo(px + TILE, py + TILE));
+      }
+    ctx.strokeStyle = 'rgba(30, 20, 10, 0.55)';
+    ctx.lineWidth = 3 / cam.zoom;
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
+    ctx.lineWidth = 1.2 / cam.zoom;
+    ctx.stroke();
+  }
+
   /** One frame: map, life, brush outline, glow. */
-  draw(cam: Camera, sim: Sim, brush: { x: number; y: number; r: number } | null, selected: number | null = null) {
+  draw(cam: Camera, sim: Sim, brush: { x: number; y: number; size: number; shape: BrushShape } | null, selected: number | null = null) {
     this.selected = selected;
     const { ctx, dpr } = this;
     const s = cam.zoom * dpr;
@@ -667,14 +703,7 @@ export class Renderer {
     // No fog on the screen any more (Update 3): the player always sees the whole world;
     // what the peoples know (world.fog) only steers explorers and discoveries
 
-    if (brush) {
-      ctx.strokeStyle = 'rgba(255, 255, 255,0.9)';
-      ctx.lineWidth = 1 / cam.zoom;
-      const r2 = brush.r * brush.r + brush.r;
-      for (let dy = -brush.r; dy <= brush.r; dy++)
-        for (let dx = -brush.r; dx <= brush.r; dx++)
-          if (dx * dx + dy * dy <= r2) ctx.strokeRect((brush.x + dx) * TILE + 0.5 / cam.zoom, (brush.y + dy) * TILE + 0.5 / cam.zoom, TILE - 1 / cam.zoom, TILE - 1 / cam.zoom);
-    }
+    if (brush) this.drawBrush(brush, cam);
 
     // Lit windows and fires: a small warm flicker, each at its own pace (always day since Update 3)
     ctx.fillStyle = '#f9c22b';

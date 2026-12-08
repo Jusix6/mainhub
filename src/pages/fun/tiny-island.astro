@@ -71,6 +71,7 @@ const strings = {
   age: T.age,
   peoples: T.peoples,
   life: T.life,
+  lifeFull: T.lifeFull,
   doing: T.doing,
   traits: T.traits,
   chronicle: T.chronicle,
@@ -222,16 +223,17 @@ const speeds = [
               ))
             }
           </div>
-          <div class="ti__sizes" role="group" aria-label={T.brushLabel}>
-            {
-              (['s', 'm', 'l'] as const).map((s) => (
-                <button type="button" class="ti__btn" data-size={s} aria-pressed={s === 'm' ? 'true' : 'false'} aria-label={`${T.brushLabel} ${T.sizes[s]}`}>
-                  {T.sizes[s]}
-                </button>
-              ))
-            }
+          <div class="ti__amount" role="group" aria-label={T.brushLabel}>
+            <span class="ti__amount-name">{T.brushLabel}</span>
+            <input type="range" min="1" max="30" value="5" class="ti__amount-range" data-brush-size aria-label={T.brushLabel} />
+            <input type="number" min="1" max="30" value="5" inputmode="numeric" class="ti__amount-num" data-brush-size aria-label={T.brushTiles} />
+            <span class="ti__seg" role="group" aria-label={T.shapeLabel}>
+              <button type="button" class="ti__btn" data-brush-shape="round" aria-pressed="true" aria-label={T.shapes.round} title={T.shapes.round}>●</button>
+              <button type="button" class="ti__btn" data-brush-shape="square" aria-pressed="false" aria-label={T.shapes.square} title={T.shapes.square}>■</button>
+            </span>
           </div>
           <button type="button" class="ti__random" data-random>🎲 {T.random}</button>
+          <p class="ti__note ti__keys">{T.brushKeys}</p>
         </div>
         <div class="ti__panel" data-panel="life" role="tabpanel" hidden>
           <div class="ti__tools" role="group" aria-label={T.tabs.life}>
@@ -251,6 +253,11 @@ const speeds = [
                 </button>
               ))
             }
+          </div>
+          <div class="ti__amount" role="group" aria-label={T.countLabel}>
+            <span class="ti__amount-name">{T.countLabel}</span>
+            <input type="range" min="1" max="50" value="1" class="ti__amount-range" data-count aria-label={T.countLabel} />
+            <input type="number" min="1" max="50" value="1" inputmode="numeric" class="ti__amount-num" data-count aria-label={T.countNum} />
           </div>
           <p class="ti__note">{T.lifeHint}</p>
         </div>
@@ -488,6 +495,7 @@ const speeds = [
       <ol class="ti__chron-list" data-chron-list></ol>
     </aside>
     <p class="ti__hint">{T.hint}</p>
+    <p class="ti__full" data-life-full role="status" hidden></p>
     <div class="ti__start" data-start>
       <div class="ti__start-card">
         <p class="ti__start-kicker" aria-hidden="true">🏝️</p>
@@ -789,8 +797,7 @@ const speeds = [
   }
 
 
-  .ti__speed,
-  .ti__sizes {
+  .ti__speed {
     display: inline-flex;
     gap: 4px;
   }
@@ -813,6 +820,71 @@ const speeds = [
     box-shadow: var(--shadow-sm);
   }
 
+  /* Update 5: brush size and Life count, a slider with a number field */
+  .ti__amount {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+  }
+
+  .ti__amount-name {
+    font-family: var(--ti-pixel);
+    font-size: 13px;
+    color: var(--ti-wood-dark);
+  }
+
+  .ti__amount-range {
+    width: 150px;
+    accent-color: var(--ti-wood);
+  }
+
+  .ti__amount-num {
+    width: 56px;
+    min-height: 34px;
+    padding: 2px 6px;
+    background: var(--bg);
+    border: 2px solid var(--ink);
+    border-radius: var(--radius);
+    /* a plain monospace: in the pixel face a 5 looks like an S */
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .ti__seg {
+    display: inline-flex;
+    gap: 4px;
+  }
+
+  .ti__keys {
+    width: 100%;
+  }
+
+  /* "The island is full": over the bar for a few seconds */
+  .ti__full {
+    position: absolute;
+    bottom: calc(var(--dock, 90px) + 30px);
+    left: 50%;
+    z-index: 7;
+    margin: 0;
+    padding: 6px 14px;
+    background: rgb(78 45 20 / 0.92);
+    border: 2px solid var(--ti-gold);
+    border-radius: 4px;
+    color: #fbefd2;
+    font-family: var(--ti-pixel);
+    font-size: 14px;
+    text-align: center;
+    pointer-events: none;
+    transform: translateX(-50%);
+  }
+
+  .ti__full[hidden] {
+    display: none;
+  }
+
   /* ---- bottom: windows over a bar (like the build menus of sandbox games) ---- */
   .ti__dock {
     position: absolute;
@@ -832,11 +904,20 @@ const speeds = [
     pointer-events: auto;
   }
 
+  /* Wider than a narrow phone (the brush in hand adds a chip): it scrolls, never past the screen edge */
   .ti__bar {
     display: flex;
     align-items: stretch;
     gap: 6px;
+    max-width: 100%;
     padding: 6px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+  }
+
+  .ti__bar > * {
+    flex-shrink: 0;
   }
 
   .ti__bar-btn {
