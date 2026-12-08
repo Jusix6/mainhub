@@ -12,7 +12,11 @@
  * and it gets clicks as usual.
  *
  * Switched on, the camera moves in front of the set until the picture fills most
- * of the canvas (and the player is big enough for YouTube's 200 px rule).
+ * of the canvas (and the player is big enough for YouTube's 200 px rule); on
+ * wide canvases it keeps the control panel in view.
+ *
+ * Phase 5: the channel knob clicks round to the channel, the volume knob follows
+ * the volume, the power button goes in when pressed, and all three can be clicked.
  */
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -34,6 +38,13 @@ const SHEEN: Record<string, number> = { Plaster: 0.25, Rug: 0, SnakeLeaf: 0.6, S
 const FILL = { h: 0.8, w: 0.92 };
 const WATCH_FOV = 28;
 const MOVE_MS = 1100;
+/** Knob angles in degrees, clockwise from up (as build_tv.py made them). */
+const CHANNEL_ANGLES = [-45, 0, 45];
+const CHANNEL_REST = -45;
+const VOLUME_ANGLES = [-135, 135];
+const VOLUME_REST = -60;
+/** With the panel in view the picture must still fill this much of the height. */
+const PANEL_MIN_FILL = 0.62;
 
 export interface TvRoomOptions {
   /** The page's screen element (holds the player): placed onto the tube every frame. */
@@ -43,11 +54,21 @@ export interface TvRoomOptions {
   onProgress?: (f: number) => void;
   /** The set itself was clicked (glass or power button): switch on or off. */
   onPower?: () => void;
+  /** The channel knob was clicked: the next channel. */
+  onChannel?: () => void;
+  /** The volume knob was clicked: left of its middle down (-1), right up (+1). */
+  onVolume?: (step: -1 | 1) => void;
 }
 
 export interface TvRoom {
   /** On: the camera goes to the screen and the LED lights up. Off: back to the corner. */
   setOn(on: boolean): void;
+  /** Turns the channel knob to channel `i` (0-based). */
+  setChannel(i: number): void;
+  /** Turns the volume knob (0..100). */
+  setVolume(v: number): void;
+  /** The power button goes in and springs back. */
+  press(): void;
   dispose(): void;
 }
 
@@ -236,6 +257,20 @@ export async function startTvRoom(canvas: HTMLCanvasElement, opts: TvRoomOptions
   const screenNormal = new THREE.Vector3(0, 0, 1).transformDirection(rect.matrixWorld);
   const set = root.getObjectByName('TV')!;
   const power = root.getObjectByName('TV_PowerButton');
+  const knobCh = root.getObjectByName('TV_KnobChannel');
+  const knobVol = root.getObjectByName('TV_KnobVolume');
+  // a knob turns about its axis, the TV's z (towards the viewer): clockwise from the front is −z
+  const Z = new THREE.Vector3(0, 0, 1);
+  const knobRest = { ch: knobCh?.quaternion.clone(), vol: knobVol?.quaternion.clone() };
+  const knob = { ch: 0, chTo: 0, vol: 0, volTo: 0 }; // degrees away from the rest angle
+  const powerRest = power?.position.clone();
+  const pressDepth = Number(power?.userData.press) || 0.005;
+  let pressT0 = -2;
+  const qk = new THREE.Quaternion();
+  function poseKnobs() {
+    if (knobCh && knobRest.ch) knobCh.quaternion.copy(qk.setFromAxisAngle(Z, -THREE.MathUtils.degToRad(knob.ch))).multiply(knobRest.ch);
+    if (knobVol && knobRest.vol) knobVol.quaternion.copy(qk.setFromAxisAngle(Z, -THREE.MathUtils.degToRad(knob.vol))).multiply(knobRest.vol);
+  }
 
   // ---- the two views --------------------------------------------------------
   const shot = root.getObjectByName('TVCam_main') as THREE.PerspectiveCamera | undefined;
@@ -254,6 +289,8 @@ export async function startTvRoom(canvas: HTMLCanvasElement, opts: TvRoomOptions
   const camera = new THREE.PerspectiveCamera(40, 1, 0.02, 30);
   const views: { main: View; watch: View } = { main: { pos: shotPos, quat: shotQuat, fov: shotVfov }, watch: { pos: new THREE.Vector3(), quat: new THREE.Quaternion(), fov: WATCH_FOV } };
   let aspect = 1.6;
+  /** The panel's right edge in the picture's own space (x, metres), from the channel knob. */
+  const panelRight = knobCh ? rect.worldToLocal(knobCh.getWorldPosition(new THREE.Vector3())).x + 0.055 : 0;
   /** The element's own size: the picture's size on the canvas while watching (the iframe renders at that size). */
   let elW = 640;
   let elH = 480;
@@ -263,9 +300,20 @@ export async function startTvRoom(canvas: HTMLCanvasElement, opts: TvRoomOptions
     views.main.fov = aspect >= shotAspect ? THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(shotHfov / 2) / aspect)) : shotVfov;
     // watching: straight in front of the picture, as close as the canvas allows
     const t = Math.tan(THREE.MathUtils.degToRad(WATCH_FOV) / 2);
-    const dist = Math.max(rh / FILL.h / (2 * t), rw / FILL.w / (2 * t * aspect));
-    views.watch.pos.copy(screenAt).addScaledVector(screenNormal, dist);
-    const m = new THREE.Matrix4().lookAt(views.watch.pos, screenAt, new THREE.Vector3(0, 1, 0));
+    let dist = Math.max(rh / FILL.h / (2 * t), rw / FILL.w / (2 * t * aspect));
+    let centre = screenAt.clone();
+    // on a wide canvas: the picture and the panel beside it, if the picture stays big
+    if (panelRight > 0) {
+      const left = -rw / 2 - 0.03;
+      const right = panelRight + 0.03;
+      const d = Math.max((rh + 0.06) / (2 * t), (right - left) / (2 * t * aspect));
+      if (rh / (2 * t * d) >= PANEL_MIN_FILL) {
+        dist = d;
+        centre = rect.localToWorld(new THREE.Vector3((left + right) / 2, 0, 0));
+      }
+    }
+    views.watch.pos.copy(centre).addScaledVector(screenNormal, dist);
+    const m = new THREE.Matrix4().lookAt(views.watch.pos, centre, new THREE.Vector3(0, 1, 0));
     views.watch.quat.setFromRotationMatrix(m);
     const ch = canvas.clientHeight;
     elH = Math.round((rh / (2 * t * dist)) * ch);
@@ -328,10 +376,22 @@ export async function startTvRoom(canvas: HTMLCanvasElement, opts: TvRoomOptions
     if (moveT0 < 0 && moveK < 1) moveT0 = now;
     if (moveK < 1) moveK = Math.min(1, (now - moveT0) / MOVE_MS);
     if (!opts.reducedMotion) eased.lerp(pointer, 1 - Math.exp(-dt * 4));
+    // the knobs follow their targets (a quick snap into the detent)
+    const kk = opts.reducedMotion ? 1 : 1 - Math.exp(-dt * 18);
+    knob.ch += (knob.chTo - knob.ch) * kk;
+    knob.vol += (knob.volTo - knob.vol) * kk;
+    if (Math.abs(knob.chTo - knob.ch) < 0.05) knob.ch = knob.chTo;
+    if (Math.abs(knob.volTo - knob.vol) < 0.05) knob.vol = knob.volTo;
+    poseKnobs();
+    // the power button: 70 ms in, 180 ms back out
+    const pk = (now - pressT0) / 1000;
+    if (power && powerRest) power.position.z = powerRest.z - pressDepth * (pk < 0.07 ? pk / 0.07 : pk < 0.25 ? 1 - (pk - 0.07) / 0.18 : 0);
+    const pressing = pk < 0.25;
     place();
     renderer.render(scene, camera);
     placeScreen();
-    const settled = moveK >= 1 && (opts.reducedMotion || to === views.watch || eased.distanceTo(pointer) < 0.002);
+    const knobsStill = knob.ch === knob.chTo && knob.vol === knob.volTo;
+    const settled = moveK >= 1 && knobsStill && !pressing && (opts.reducedMotion || to === views.watch || eased.distanceTo(pointer) < 0.002);
     if (settled || !visible) {
       renderer.setAnimationLoop(null);
       running = false;
@@ -378,21 +438,31 @@ export async function startTvRoom(canvas: HTMLCanvasElement, opts: TvRoomOptions
     ray.setFromCamera(ndc, camera);
     const [first] = ray.intersectObject(set, true);
     if (!first) return null;
-    for (let o: THREE.Object3D | null = first.object; o; o = o.parent) if (o === power) return 'power';
+    for (let o: THREE.Object3D | null = first.object; o; o = o.parent) {
+      if (o === power) return 'power';
+      if (o === knobCh) return 'channel';
+      if (o === knobVol) {
+        // which side of the knob's middle, as seen on the canvas
+        const mid = knobVol.getWorldPosition(new THREE.Vector3()).project(camera);
+        return ndc.x < mid.x ? 'volume-' : 'volume+';
+      }
+    }
     return 'set';
   }
   const onPointer = (e: PointerEvent) => {
     const r = canvas.getBoundingClientRect();
     const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
     const h = inside ? hit(e) : null;
-    canvas.style.cursor = h === 'power' || (h && !on) ? 'pointer' : '';
+    canvas.style.cursor = h && (h !== 'set' || !on) ? 'pointer' : '';
     if (e.pointerType !== 'mouse') return;
     pointer.set(((e.clientX - r.left) / r.width) * 2 - 1, -(((e.clientY - r.top) / r.height) * 2 - 1)).clampScalar(-1, 1);
     if (!on) wake();
   };
   const onClick = (e: MouseEvent) => {
     const h = hit(e);
-    if (h === 'power' || (h && !on)) opts.onPower?.();
+    if (h === 'channel') opts.onChannel?.();
+    else if (h === 'volume-' || h === 'volume+') opts.onVolume?.(h === 'volume-' ? -1 : 1);
+    else if (h === 'power' || (h && !on)) opts.onPower?.();
   };
   const onLeave = () => {
     pointer.set(0, 0);
@@ -425,6 +495,22 @@ export async function startTvRoom(canvas: HTMLCanvasElement, opts: TvRoomOptions
       on = value;
       led?.color.set(on ? 0xff2a14 : 0x3a0806);
       go(on ? views.watch : views.main);
+    },
+    setChannel(i) {
+      const a = CHANNEL_ANGLES[i] ?? CHANNEL_ANGLES[0];
+      knob.chTo = a - CHANNEL_REST;
+      if (!visible) knob.ch = knob.chTo;
+      wake();
+    },
+    setVolume(v) {
+      const k = THREE.MathUtils.clamp(v, 0, 100) / 100;
+      knob.volTo = THREE.MathUtils.lerp(VOLUME_ANGLES[0], VOLUME_ANGLES[1], k) - VOLUME_REST;
+      if (!visible) knob.vol = knob.volTo;
+      wake();
+    },
+    press() {
+      pressT0 = opts.reducedMotion ? -2 : performance.now();
+      wake();
     },
     dispose() {
       renderer.setAnimationLoop(null);

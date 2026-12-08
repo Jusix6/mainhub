@@ -86,7 +86,10 @@ export const UI = {
     unavailable: 'This video cannot be played here. The next one starts at {t}.',
     privacy: 'The YouTube player (youtube-nocookie.com) only loads when you switch on.',
     noscript: 'JXSI TV needs JavaScript. The playlists on YouTube:',
-    keys: 'Keys: 1 to 3 switch channels.',
+    keys: 'Keys: 1 to 3 change the channel, P switches on and off, + and − set the volume, M mutes.',
+    volume: 'Volume',
+    mute: 'Mute',
+    muted: 'muted',
     room: {
       alt: 'A walnut TV from the seventies with rabbit-ear antennas on a low walnut bench, a video recorder showing 12:00 and four tapes in its open shelf, a mushroom lamp, a snake plant and a framed test card on the wall.',
       loading: 'Warming up the set… {p}%',

@@ -10,8 +10,13 @@
  * "flat": no WebGL 2, Save-Data until asked, or the 3D set failed). Phase 4: the
  * 3D set (src/lib/tv-room.ts, data-mode "3d"): the same screen element is laid
  * onto the tube with a CSS matrix3d, so the iframe never moves in the DOM (that
- * would reload it). Not launched yet: noindex, not in the sitemap, not linked
- * (TODO: phase 6).
+ * would reload it). Phase 5: the controls. Channel and volume knobs (also
+ * clickable in 3D), mute, keys (1–3, P, + −, M), the set's sounds (tv-sfx.ts)
+ * and the CRT effects (tv-static.ts): snow while no video shows, the picture
+ * collapsing when switched off. While it snows the player is only transparent
+ * (opacity 0): Chrome throttles a visibility:hidden cross-origin frame and
+ * YouTube then never starts the next video.
+ * Not launched yet: noindex, not in the sitemap, not linked (TODO: phase 6).
  *
  * Nothing is drawn over the player (YouTube's rules): messages go below it.
  * The screen is 4:3 like a CRT, which also keeps the player at least 200 px
@@ -52,6 +57,7 @@ const roomMb = Math.max(
           <canvas class="stage__canvas" aria-hidden="true" data-stage-canvas></canvas>
           <div class="screen" data-screen data-state="off">
             <img class="screen__thumb" data-thumb alt="" width="480" height="360" />
+            <canvas class="screen__static" data-static aria-hidden="true"></canvas>
             <div class="screen__player" data-player></div>
             <button type="button" class="screen__power" data-power hidden>
               <Icon name="power" size={30} />
@@ -72,14 +78,23 @@ const roomMb = Math.max(
               ))
             }
           </div>
-          <button type="button" class="set__off set__on" data-on hidden>
-            <Icon name="power" size={18} />
-            <span>{T.on}</span>
-          </button>
-          <button type="button" class="set__off" data-off hidden>
-            <Icon name="power" size={18} />
-            <span>{T.off}</span>
-          </button>
+          <div class="set__controls">
+            <div class="volume">
+              <button type="button" class="volume__mute" data-mute aria-pressed="false" aria-label={T.mute}>
+                <Icon name="volume" size={20} class="volume__on" />
+                <Icon name="mute" size={20} class="volume__off" />
+              </button>
+              <input type="range" min="0" max="100" step="5" value="80" aria-label={T.volume} data-volume />
+            </div>
+            <button type="button" class="set__off set__on" data-on hidden>
+              <Icon name="power" size={18} />
+              <span>{T.on}</span>
+            </button>
+            <button type="button" class="set__off" data-off hidden>
+              <Icon name="power" size={18} />
+              <span>{T.off}</span>
+            </button>
+          </div>
         </div>
         <p class="set__status" data-status role="status"></p>
         <p class="meta set__note">{T.privacy} {T.keys}</p>
@@ -123,9 +138,14 @@ const roomMb = Math.max(
   import { program, slotAt, type Slot, type TvChannel } from '@/lib/tv-schedule';
   import { PlayerState, TvPlayer } from '@/lib/tv-player';
   import type { TvRoom } from '@/lib/tv-room';
+  import { TvStatic } from '@/lib/tv-static';
+  import { TvSound } from '@/lib/tv-sfx';
 
   const T = UI.tv;
   const CHANNEL_KEY = 'jxsi_tv_channel';
+  const VOLUME_KEY = 'jxsi_tv_volume';
+  /** The snow stays at least this long when a channel is changed (ms), even if the video is quicker. */
+  const MIN_SNOW = 450;
   /** Seconds the player may be off the program before it is put back. */
   const DRIFT = 4;
   const channels = data.channels as TvChannel[];
@@ -167,6 +187,11 @@ const roomMb = Math.max(
     const channelLabel = $('[data-channel-label]');
     const nextList = $<HTMLOListElement>('[data-next]');
     const channelButtons = [...root.querySelectorAll<HTMLButtonElement>('[data-channel]')];
+    const volumeInput = $<HTMLInputElement>('[data-volume]');
+    const muteButton = $<HTMLButtonElement>('[data-mute]');
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const fx = new TvStatic($<HTMLCanvasElement>('[data-static]'), reducedMotion);
+    const sound = new TvSound();
 
     const clockFmt = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });
     const clock = (s: number) => {
@@ -193,6 +218,17 @@ const roomMb = Math.max(
     /** A video YouTube refused: not loaded again in this slot. */
     let refused = '';
     let loadedAt = 0;
+    let snowSince = 0;
+    let snowTimer = 0;
+    let volume = 80;
+    let muted = false;
+    try {
+      const v = JSON.parse(localStorage.getItem(VOLUME_KEY) ?? 'null') as { volume?: number; muted?: boolean } | null;
+      if (typeof v?.volume === 'number') volume = Math.min(100, Math.max(0, Math.round(v.volume)));
+      if (typeof v?.muted === 'boolean') muted = v.muted;
+    } catch {
+      // storage blocked or old value: the default
+    }
 
     /** Dev only: shifts the clock, to test the change to the next video (window.tv.skew). */
     let skew = 0;
@@ -202,6 +238,50 @@ const roomMb = Math.max(
 
     function say(text: string) {
       if (status.textContent !== text) status.textContent = text;
+    }
+
+    /** No picture (switching on, changing channel, a refused video): snow instead of the hidden player. */
+    function snow() {
+      clearTimeout(snowTimer);
+      if (screen.dataset.signal === 'no') return;
+      screen.dataset.signal = 'no';
+      snowSince = performance.now();
+      fx.snow(true);
+      sound.static(true);
+    }
+
+    /** The picture is back: the player shows again (after the snow's minimum time). */
+    function picture() {
+      if (screen.dataset.signal !== 'no' || !player) return;
+      const wait = MIN_SNOW - (performance.now() - snowSince);
+      if (wait > 0) {
+        clearTimeout(snowTimer);
+        snowTimer = window.setTimeout(picture, wait);
+        return;
+      }
+      screen.dataset.signal = 'yes';
+      fx.snow(false);
+      sound.static(false);
+    }
+
+    function setVolume(v: number, mute = muted) {
+      volume = Math.min(100, Math.max(0, Math.round(v)));
+      muted = mute;
+      volumeInput.value = String(volume);
+      volumeInput.style.setProperty('--fill', `${volume}%`);
+      volumeInput.setAttribute('aria-valuetext', muted ? `${volume}%, ${T.muted}` : `${volume}%`);
+      muteButton.setAttribute('aria-pressed', String(muted));
+      if (player?.ready) {
+        player.setVolume(volume);
+        player.mute(muted);
+      }
+      sound.setVolume(volume / 100, muted);
+      room?.setVolume(muted ? 0 : volume);
+      try {
+        localStorage.setItem(VOLUME_KEY, JSON.stringify({ volume, muted }));
+      } catch {
+        // not remembered
+      }
     }
 
     /** Which power buttons show: the big one on the plain screen, the small one under the 3D set. */
@@ -228,9 +308,14 @@ const roomMb = Math.max(
         const { startTvRoom } = await import('@/lib/tv-room');
         const r = await startTvRoom(canvas, {
           screen,
-          reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+          reducedMotion,
           onProgress: progress,
           onPower: () => (player ? switchOff() : switchOn()),
+          onChannel: () => tune((current + 1) % channels.length),
+          onVolume: (step) => {
+            sound.unlock();
+            setVolume(volume + step * 10, false);
+          },
         });
         if (left) return r.dispose(); // the page was left while it loaded
         room = r;
@@ -238,6 +323,8 @@ const roomMb = Math.max(
         stage.dataset.state = 'ready';
         stageStatus.textContent = '';
         r.setOn(!!player);
+        r.setChannel(current);
+        r.setVolume(muted ? 0 : volume);
       } catch (e) {
         console.error('[tv] 3D set', e);
         for (const k of ['width', 'height', 'borderRadius', 'transform'] as const) screen.style[k] = '';
@@ -283,14 +370,14 @@ const roomMb = Math.max(
       if (!player?.ready) return;
       const want = offsetIn(s, t);
       if (player.videoId !== s.video.id) {
-        if (refused === s.video.id) return;
+        if (refused === s.video.id) return snow();
         refused = '';
         player.load(s.video.id, want);
         loadedAt = performance.now();
         lastSeek = loadedAt;
         return;
       }
-      if (refused === s.video.id) return;
+      if (refused === s.video.id) return snow();
       const st = player.state;
       if (st === PlayerState.playing && Math.abs(player.position - want) > DRIFT && performance.now() - lastSeek > 5000) {
         player.seek(want);
@@ -298,6 +385,8 @@ const roomMb = Math.max(
       }
       // autoplay refused (some browsers want a tap inside the player itself)
       const stuck = (st === PlayerState.unstarted || st === PlayerState.cued) && performance.now() - loadedAt > 3500;
+      // the picture shows once the video plays, or when the player itself needs a tap
+      if (st === PlayerState.playing || stuck) picture();
       if (stuck) say(T.tapToPlay);
       else if (st === PlayerState.playing && (status.textContent === T.tapToPlay || status.textContent === T.tuning)) say('');
     }
@@ -313,17 +402,25 @@ const roomMb = Math.max(
       const pressed = document.activeElement;
       const t = now();
       const s = slotAt(channel(), t);
+      sound.unlock();
+      sound.power(true);
+      room?.press();
       screen.dataset.state = 'on';
+      snow();
       say(T.tuning);
       refused = '';
       player = new TvPlayer(playerBox, s.video.id, offsetIn(s, t), `${T.title}: ${s.video.title}`);
       loadedAt = performance.now();
       lastSeek = loadedAt;
-      player.addEventListener('ready', tick);
+      player.addEventListener('ready', () => {
+        setVolume(volume);
+        tick();
+      });
       player.addEventListener('state', tick);
       player.addEventListener('error', () => {
         const s = slotAt(channel(), now());
         refused = s.video.id;
+        snow();
         say(T.unavailable.replace('{t}', clockFmt.format(s.end)));
       });
       room?.setOn(true);
@@ -333,9 +430,20 @@ const roomMb = Math.max(
     }
 
     function switchOff() {
-      player?.destroy();
+      if (!player) return;
+      player.destroy();
       player = null;
-      screen.dataset.state = 'off';
+      sound.unlock();
+      sound.power(false);
+      sound.static(false);
+      room?.press();
+      // the picture collapses to a dot on the tube, then the set is dark
+      clearTimeout(snowTimer);
+      screen.dataset.signal = 'no';
+      screen.dataset.state = 'closing';
+      void fx.collapse().then(() => {
+        if (!player) screen.dataset.state = 'off';
+      });
       say('');
       room?.setOn(false);
       buttons();
@@ -352,7 +460,13 @@ const roomMb = Math.max(
       }
       for (const b of channelButtons) b.setAttribute('aria-pressed', String(Number(b.dataset.channel) === i));
       shown = null;
-      if (player) say(T.tuning);
+      sound.unlock();
+      sound.click();
+      room?.setChannel(i);
+      if (player) {
+        snow();
+        say(T.tuning);
+      }
       tick();
     }
 
@@ -361,14 +475,33 @@ const roomMb = Math.max(
     load.addEventListener('click', () => void startStage());
     off.addEventListener('click', switchOff);
     for (const b of channelButtons) b.addEventListener('click', () => tune(Number(b.dataset.channel)));
+    volumeInput.addEventListener('input', () => {
+      sound.unlock();
+      setVolume(Number(volumeInput.value), false);
+    });
+    muteButton.addEventListener('click', () => {
+      sound.unlock();
+      setVolume(volume, !muted);
+    });
     document.addEventListener(
       'keydown',
       (e) => {
-      if (e.altKey || e.ctrlKey || e.metaKey || e.repeat) return;
-      const el = e.target as HTMLElement;
-      if (el.closest('input, textarea, select, [contenteditable]')) return;
-      const n = Number(e.key);
-      if (n >= 1 && n <= channels.length) tune(n - 1);
+        if (e.altKey || e.ctrlKey || e.metaKey) return;
+        const el = e.target as HTMLElement;
+        if (el.closest('input, textarea, select, [contenteditable]')) return;
+        const key = e.key.toLowerCase();
+        const n = Number(key);
+        if (key === '+' || key === '=') setVolume(volume + 10, false);
+        else if (key === '-' || key === '_' || key === '−') setVolume(volume - 10, false);
+        else if (e.repeat) return;
+        else if (n >= 1 && n <= channels.length) tune(n - 1);
+        else if (key === 'p') {
+          if (player) switchOff();
+          else switchOn();
+        }
+        else if (key === 'm') setVolume(volume, !muted);
+        else return;
+        sound.unlock();
       },
       { signal },
     );
@@ -384,11 +517,15 @@ const roomMb = Math.max(
       stage.dataset.offer = 'yes';
     } else void startStage();
     buttons();
+    setVolume(volume);
     tick();
     timer = window.setInterval(tick, 1000);
     stop = () => {
       left = true;
       clearInterval(timer);
+      clearTimeout(snowTimer);
+      fx.dispose();
+      sound.dispose();
       player?.destroy();
       player = null;
       room?.dispose();
@@ -556,6 +693,7 @@ const roomMb = Math.max(
   }
 
   .screen__thumb,
+  .screen__static,
   .screen__player,
   .screen__player :global(iframe) {
     position: absolute;
@@ -570,8 +708,34 @@ const roomMb = Math.max(
     filter: brightness(0.42) saturate(0.6);
   }
 
-  .screen[data-state='on'] .screen__thumb {
+  .screen:not([data-state='off']) .screen__thumb {
     display: none;
+  }
+
+  /* the CRT effects: only while no video shows, and then the player is hidden (nothing is drawn over it) */
+  .screen__static {
+    display: none;
+    image-rendering: auto;
+  }
+
+  .screen:not([data-state='off'])[data-signal='no'] .screen__static {
+    display: block;
+  }
+
+  /* opacity, not visibility: Chrome throttles a hidden cross-origin frame, and YouTube then never starts the video */
+  .screen[data-signal='no'] .screen__player {
+    opacity: 0;
+  }
+
+  .screen:not([data-state='off'])[data-signal='no']::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    /* scan lines and the tube's darker corners */
+    background:
+      repeating-linear-gradient(to bottom, rgb(0 0 0 / 0.22) 0 1px, transparent 1px 3px),
+      radial-gradient(ellipse at center, transparent 55%, rgb(0 0 0 / 0.55) 100%);
   }
 
   .screen__power {
@@ -619,6 +783,14 @@ const roomMb = Math.max(
     margin-top: var(--space-4);
   }
 
+  .set__controls {
+    display: flex;
+    flex: 1 1 auto;
+    gap: var(--space-3);
+    align-items: center;
+    justify-content: flex-end;
+  }
+
   .channels {
     display: flex;
     flex-wrap: wrap;
@@ -642,7 +814,9 @@ const roomMb = Math.max(
   }
 
   .set__off {
+    flex: none;
     padding-left: var(--space-3);
+    white-space: nowrap;
   }
 
   .channel__n {
@@ -664,6 +838,90 @@ const roomMb = Math.max(
   .channel[aria-pressed='true'] .channel__n {
     background: var(--ink);
     color: var(--surface);
+  }
+
+  /* ---- volume ---------------------------------------------------------------- */
+  .volume {
+    display: flex;
+    flex: 1 1 120px;
+    gap: var(--space-2);
+    align-items: center;
+    max-width: 240px;
+    min-height: 44px;
+  }
+
+  .volume__mute {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    color: var(--ink);
+    background: var(--surface);
+    border: var(--line) solid var(--ink);
+    border-radius: 50%;
+    box-shadow: var(--shadow);
+    cursor: pointer;
+  }
+
+  .volume__mute :global(.volume__off),
+  .volume__mute[aria-pressed='true'] :global(.volume__on) {
+    display: none;
+  }
+
+  .volume__mute[aria-pressed='true'] :global(.volume__off) {
+    display: inline-block;
+  }
+
+  .volume input {
+    --fill: 80%;
+    flex: 1;
+    min-width: 0;
+    height: 44px;
+    margin: 0;
+    background: transparent;
+    cursor: pointer;
+    appearance: none;
+  }
+
+  .volume input::-webkit-slider-runnable-track {
+    height: 10px;
+    background: linear-gradient(to right, var(--c-orange) var(--fill), var(--surface) var(--fill));
+    border: var(--line) solid var(--ink);
+    border-radius: 999px;
+  }
+
+  .volume input::-moz-range-track {
+    height: 10px;
+    background: linear-gradient(to right, var(--c-orange) var(--fill), var(--surface) var(--fill));
+    border: var(--line) solid var(--ink);
+    border-radius: 999px;
+  }
+
+  .volume input::-webkit-slider-thumb {
+    width: 22px;
+    height: 22px;
+    margin-top: -6px;
+    background: var(--surface);
+    border: var(--line) solid var(--ink);
+    border-radius: 50%;
+    box-shadow: 2px 2px 0 var(--ink);
+    appearance: none;
+  }
+
+  .volume input::-moz-range-thumb {
+    width: 22px;
+    height: 22px;
+    background: var(--surface);
+    border: var(--line) solid var(--ink);
+    border-radius: 50%;
+    box-shadow: 2px 2px 0 var(--ink);
+  }
+
+  .volume__mute:focus-visible,
+  .volume input:focus-visible {
+    outline: 3px solid var(--c-purple);
+    outline-offset: 3px;
   }
 
   .set__status {
