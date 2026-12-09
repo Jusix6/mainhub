@@ -7,6 +7,8 @@
  * "Play shared world" when the link carries ?world=<seed>. The island is
  * saved to localStorage every 60 seconds and when the page is left.
  */
+import { Banners, BANNER_KEY, type BannerMode } from './banners';
+import { tameAt } from './dogs';
 import { realmName, setWandererName } from './realms';
 import { buildingAt } from './building-panel';
 import { Cinema, type CinemaStrings } from './cinema';
@@ -39,7 +41,7 @@ interface MainStrings {
   start: { continueInfo: string; saved: string; shared: string; copied: string; share: string };
   /** Update 3: names of the three Borders states; the Disasters window. */
   borders?: Record<'normal' | 'strong' | 'off', string>;
-  disasters?: { onlyMountains: string };
+  disasters?: { onlyMountains: string; tamed: string; noWolf: string };
   cinema?: Omit<CinemaStrings, 'peoples'>;
   ages?: Record<string, string>;
   saga?: SagaStrings;
@@ -80,6 +82,8 @@ export function start(root: HTMLElement): () => void {
   const panels = new Panels(root, S, sim, cam);
   /** The Book of the World (phase H), made further down. */
   let bookView: BookView | null = null;
+  /** Invention banners (Update 5, phase E), made further down. */
+  let banners: Banners | null = null;
   let playing = false;
 
   // How the land is shown (Update 3, key G), remembered in this browser
@@ -143,6 +147,7 @@ export function start(root: HTMLElement): () => void {
     sim.reset();
     sim.saga = saga;
     renderer.effects.clear();
+    banners?.reset();
     if (saga) sim.populate();
     panels.select(null);
     bookView?.reset();
@@ -184,7 +189,12 @@ export function start(root: HTMLElement): () => void {
       if (tool === 'lightning') strike(sim, x, y);
       else if (tool === 'volcano') ok = wakeVolcano(sim, x, y, true);
       else if (tool === 'hurricane') hurricane(sim, x, y);
-      else rain(sim, x, y);
+      else if (tool === 'tame') {
+        // Update 5, phase D: the god gift turns a wolf into a dog
+        const name = tameAt(sim, x, y);
+        if (hint) hint.textContent = name ? (S.disasters?.tamed ?? '').replace('{u}', name) : (S.disasters?.noWolf ?? '');
+        return;
+      } else rain(sim, x, y);
       if (hint) hint.textContent = ok ? '' : (S.disasters?.onlyMountains ?? '');
     },
     onHeatwave: () => heatwave(sim, 1),
@@ -356,6 +366,7 @@ export function start(root: HTMLElement): () => void {
         if (t.closest('[data-start-continue]')) {
           const loaded = load(sim, world);
           if (!loaded) fresh(newSeed());
+          banners?.reset();
           syncRules();
           showSeed();
           frameIsland();
@@ -436,6 +447,12 @@ export function start(root: HTMLElement): () => void {
   // Sounds around and for events (Update 4, phase E), off until the player turns them on
   const sounds = new Sounds();
   renderer.effects.sounds = sounds;
+  // The newest invention on every village sign, «First cart!» signs (Update 5, phase E)
+  renderer.inventionIcons = Object.fromEntries(Object.entries(S.inventions).map(([k, i]) => [k, i.icon]));
+  renderer.firstLabel = (w) => {
+    const f = S.inventions[w]?.first;
+    return f ? S.banners.firstSign.replace('{f}', f) : null;
+  };
   const cinemaView = $('[data-cinema-view]')!;
   const describe = (e: Parameters<Panels['text']>[0]) => {
     const tmp = document.createElement('span');
@@ -452,6 +469,23 @@ export function start(root: HTMLElement): () => void {
     (k) => S.ages?.[k] ?? k,
     (n) => (S.book ? chapterLabel(sim, n, S.book, S.peoples) : null),
   );
+  // Invention banners top centre (Update 5, phase E): all, only ages or off, remembered in this browser
+  banners = new Banners(root, sim, S.banners, S.inventions, S.peoples, S.ages ?? {}, (id) => panels.jump(id), () => cinema.active || root.classList.contains('is-saga'));
+  try {
+    const m = localStorage.getItem(BANNER_KEY);
+    if (m === 'ages' || m === 'off') banners.mode = m;
+  } catch {
+    // no storage: all
+  }
+  const bannerSelect = $<HTMLSelectElement>('[data-banner-mode]');
+  if (bannerSelect) bannerSelect.value = banners.mode;
+  // The banners sit just below the top bar, however high it wraps
+  const topBar = $('.ti__top');
+  if (topBar) {
+    const place = () => root.style.setProperty('--ti-top-h', `${topBar.offsetTop + topBar.offsetHeight}px`);
+    new ResizeObserver(place).observe(topBar);
+    place();
+  }
   let musicOn = false;
   let musicTouched = false;
   let moodAt = 0;
@@ -496,6 +530,13 @@ export function start(root: HTMLElement): () => void {
       } else if (t.matches('[data-sound]')) {
         if (t.checked) sounds.start();
         else sounds.stop();
+      } else if (t.matches('[data-banner-mode]') && banners) {
+        banners.mode = (t as unknown as HTMLSelectElement).value as BannerMode;
+        try {
+          localStorage.setItem(BANNER_KEY, banners.mode);
+        } catch {
+          // no storage
+        }
       } else if (t.matches('[data-cine-clean]')) {
         cinema.clean = t.checked;
         cinemaView.classList.toggle('is-clean', t.checked);
@@ -529,6 +570,7 @@ export function start(root: HTMLElement): () => void {
       bookView?.render();
     }
     sim.advance(dt * scale);
+    banners?.update(now);
     if (now - moodAt > 1000) {
       moodAt = now;
       if (!cinema.active) music.setMood(musicOn ? Cinema.worldMood(sim) : null);

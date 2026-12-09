@@ -25,6 +25,7 @@
  *   close by (`guarded`); a lost feud costs half the herds (`stealHerds`),
  *   they walk over to the winners' pens instead of dying.
  */
+import { peacefulWolf } from './dogs';
 import { BALANCE } from './balance';
 import { goTo, tileOf, type Animal, type Human } from './agents';
 import type { Sim } from './sim';
@@ -121,7 +122,7 @@ export function penVillage(sim: Sim, a: Animal): Village | undefined {
   return sim.villages.find((v) => !v.ruin && !v.merged && v.buildings.some((b) => b.kind === 'pen' && b.x === x && b.y === y));
 }
 
-/** Safe from wolves: a stone wall, or one of the place's shepherds close to the pen. */
+/** Safe from wolves: a stone wall, or one of the place's shepherds or herding dogs close to the pen. */
 export function guarded(sim: Sim, a: Animal) {
   if (a.pen === undefined) return false;
   if (walled(sim, a)) return true;
@@ -129,7 +130,8 @@ export function guarded(sim: Sim, a: Animal) {
   if (!v) return false;
   const x = (a.pen % sim.world.w) + 0.5;
   const y = Math.floor(a.pen / sim.world.w) + 0.5;
-  return !!sim.nearest(x, y, P.guard, (o) => o.kind === 'human' && (o as Human).job === 'shepherd' && (o as Human).village === v.id);
+  // A shepherd or a herding dog of the place (Update 5, phase D)
+  return !!sim.nearest(x, y, P.guard, (o) => (o.kind === 'human' && (o as Human).job === 'shepherd' && (o as Human).village === v.id) || (o.kind === 'dog' && (o as Animal).role === 'herd' && (o as Animal).village === v.id));
 }
 
 /**
@@ -164,7 +166,7 @@ export function penHome(sim: Sim, a: Animal): { x: number; y: number } | null {
 /** How badly a shepherd is needed: a pen to fill or a wolf at a wooden fence. */
 export function shepherdUrge(v: Village, sim: Sim): number {
   for (const b of pensOf(v)) {
-    if (!b.stone && sim.nearest(b.x + 0.5, b.y + 0.5, 6, (o) => o.kind === 'wolf')) return 60;
+    if (!b.stone && sim.nearest(b.x + 0.5, b.y + 0.5, 6, (o) => o.kind === 'wolf' && !peacefulWolf(o as Animal))) return 60;
     if (b.animal && penned(sim, b).length < 2 && wild(sim, b.animal).length > 3) return 35;
   }
   return pensOf(v).length ? 8 : 0;
@@ -180,7 +182,8 @@ export function herdWork(h: Human, sim: Sim, v: Village, task: (kind: 'fight' | 
   if (!pens.length) return false;
   for (const b of pens) {
     if (b.stone) continue;
-    const wolf = sim.nearest(b.x + 0.5, b.y + 0.5, 6, (o) => o.kind === 'wolf');
+    // Tame wolves that leave the herd alone are not chased (Update 5, phase D)
+    const wolf = sim.nearest(b.x + 0.5, b.y + 0.5, 6, (o) => o.kind === 'wolf' && !peacefulWolf(o as Animal));
     if (wolf) {
       const t = tileOf(wolf);
       task('fight', t.x, t.y, { target: wolf.id, until: sim.time + 12 });

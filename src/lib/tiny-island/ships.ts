@@ -22,7 +22,7 @@ import { isNative } from './realms';
 import { natureOf } from './saga';
 import { sailFactor } from './weather';
 import { stage, stat, type Human, type People } from './agents';
-import { ageIndex, knows } from './inventions';
+import { ageIndex, first, knows } from './inventions';
 import { shipName } from './names';
 import { findPath } from './path';
 import type { Sim } from './sim';
@@ -77,7 +77,8 @@ export interface Wreck {
 }
 
 const YEAR = 30;
-const SPEED: Record<ShipKind, number> = { explorer: 2.6, settler: 2, trader: 2.2, warship: 2 };
+/** Update 5, phase E: traders sail leisurely, warships fast. */
+const SPEED: Record<ShipKind, number> = { explorer: 2.6, settler: 2, trader: 1.7, warship: 2.6 };
 const HP: Record<ShipKind, number> = { explorer: 40, settler: 50, trader: 50, warship: 120 };
 /** Soldiers per warship. */
 export const SHIP_ARMY = 20;
@@ -182,6 +183,7 @@ export function launch(sim: Sim, v: Village, kind: ShipKind, to: { x: number; y:
   };
   if (!setCourse(sim, ship, to.x, to.y)) return null;
   sim.ships.push(ship);
+  first(sim, v.people, 'navigation', ship.x, ship.y);
   return ship;
 }
 
@@ -313,6 +315,11 @@ export function shipTick(sim: Sim) {
     if (world.reveal(ship.x, ship.y, SEE[ship.kind] + (owns(sim, ship.people, 'lighthouse') ? 4 : 0))) discoveries(sim, ship);
     // Too long at sea: home
     if (ship.state === 'out' && sim.time > ship.until) goHome(sim, ship);
+    // Traders turn away from enemy warships and from places at war (Update 5, phase E)
+    else if (ship.kind === 'trader' && ship.state === 'out' && (enemyNear(sim, ship) || warZone(sim, ship.partner))) {
+      sim.puff(ship.x, ship.y - 0.5, 3, ['#ffffff', '#c7dcd0']);
+      goHome(sim, ship);
+    }
   }
   seaBattles(sim);
   if (sim.wrecks.length) sim.wrecks = sim.wrecks.filter((w) => w.until > sim.time);
@@ -515,11 +522,28 @@ function settle(sim: Sim, ship: Ship) {
   sim.chronicle.add({ year: sim.year, kind: 'colony', a: refOf(settlers[0]), v: mother?.name ?? '', w: v.name, u: is?.name, x: v.x, y: v.y });
 }
 
+/** An enemy warship within sight of a trader. */
+function enemyNear(sim: Sim, ship: Ship) {
+  return sim.ships.some((o) => o.kind === 'warship' && o.hp > 0 && Math.hypot(o.x - ship.x, o.y - ship.y) < 9 && shipsAtWar(sim, ship, o));
+}
+
+/** A place an army marches on or besieges: no trade goes there. */
+function warZone(sim: Sim, id?: number) {
+  return id !== undefined && sim.armies.some((a) => a.target === id);
+}
+
 function traderFrom(sim: Sim, v: Village) {
   const world = sim.world;
   const land = world.landAt(v.x, v.y);
   const partners = sim.villages.filter(
-    (o) => o !== v && !o.ruin && harborOf(o) && world.landAt(o.x, o.y) !== land && !isEnemy(sim, { people: v.people, village: v.id }, { people: o.people, village: o.id }) && world.seen(o.x, o.y),
+    (o) =>
+      o !== v &&
+      !o.ruin &&
+      harborOf(o) &&
+      world.landAt(o.x, o.y) !== land &&
+      !isEnemy(sim, { people: v.people, village: v.id }, { people: o.people, village: o.id }) &&
+      world.seen(o.x, o.y) &&
+      !warZone(sim, o.id),
   );
   if (!partners.length) return;
   // Its own colonies and mother first, then the nearest
@@ -565,7 +589,7 @@ function patrol(sim: Sim, p: People, harbors: Village[]) {
     const dock = dockOf(world, harborOf(foe)!);
     const captain = pickCaptain(sim, from);
     if (!dock || !captain) continue;
-    const ship = launch(sim, from, 'warship', dock, { captain: captain.id, until: sim.time + 2 * YEAR });
+    const ship = launch(sim, from, 'warship', dock, { captain: captain.id, partner: foe.id, until: sim.time + 2 * YEAR });
     if (!ship) continue;
     embark(ship, captain);
     sim.chronicle.add({ year: sim.year, kind: 'fleet', a: refOf(captain), v: from.name, w: foe.name, x: from.x, y: from.y });

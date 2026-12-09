@@ -6,6 +6,7 @@
  * nature grows back, the dead are cleared away. Social life (couples,
  * children, grief) lives in social.ts, the chronicle in chronicle.ts.
  */
+import { dogTick, onDogDeath, placePack } from './dogs';
 import { realmTick, resetRealmLife } from './realm-life';
 import { plotTick, type Plot } from './plots';
 import { leagueTick, type League } from './leagues';
@@ -46,7 +47,7 @@ import { discoveries, moveShips, shipTick, type Ship, type Wreck } from './ships
 import { colonyTick } from './colonies';
 import { lifeBonus, WONDER_SIZE, wonderTick, wonderWork, type Wonder } from './wonders';
 import { actHuman, thinkHuman } from './ai';
-import { researchTick, type Tech, knows } from './inventions';
+import { researchTick, spreadTick, type Tech, knows } from './inventions';
 import { kingdomTick, type Kingdom } from './kingdoms';
 import { claimLand, territoryTick, type Claim } from './territory';
 import { comfortOf } from './town';
@@ -79,7 +80,7 @@ const MAX_TICKS_PER_FRAME = 60;
 const CELL = 8;
 
 /** Upper limits so the island never fills up with animals. */
-export const CAPS: Record<AnimalKind, number> = { sheep: 50, chicken: 40, wolf: 8, horse: 20, cow: 24 };
+export const CAPS: Record<AnimalKind, number> = { sheep: 50, chicken: 40, wolf: 30, horse: 20, cow: 24, dog: 80 };
 /** Gravestones stay this long (2 years). */
 const GRAVE_TIME = 2 * YEAR;
 
@@ -95,6 +96,8 @@ export class Sim {
   puffs: Puff[] = [];
   /** Effects for the eye (births, weddings, finished houses, clashes, fallen heroes), taken by the renderer, not saved. */
   fx: Fx[] = [];
+  /** Update 5, phase E: «First cart!» signs for the renderer (taken by it, not saved). */
+  firsts: { x: number; y: number; w: string }[] = [];
   private byIdMap = new Map<number, Agent>();
   readonly chronicle = new Chronicle();
   villages: Village[] = [];
@@ -384,6 +387,7 @@ export class Sim {
       plotTick(this);
       warTick(this);
       realmTick(this);
+      dogTick(this);
       stables(this);
       shipTick(this);
       colonyTick(this);
@@ -392,6 +396,7 @@ export class Sim {
       this.lookAround();
       kingdomTick(this);
       researchTick(this);
+      spreadTick(this);
       cultureTick(this);
       if (Math.round(this.time) % 2 === 0) {
         strays(this);
@@ -550,11 +555,11 @@ export class Sim {
   huntable(kind: AnimalKind) {
     if (this.countTime !== this.time) {
       this.countTime = this.time;
-      this.counts = { sheep: this.count('sheep'), chicken: this.count('chicken'), wolf: this.count('wolf'), horse: this.count('horse'), cow: this.count('cow') };
+      this.counts = { sheep: this.count('sheep'), chicken: this.count('chicken'), wolf: this.count('wolf'), horse: this.count('horse'), cow: this.count('cow'), dog: this.count('dog') };
     }
     return this.counts[kind] >= BALANCE.pens.protect;
   }
-  private counts: Record<AnimalKind, number> = { sheep: 0, chicken: 0, wolf: 0, horse: 0, cow: 0 };
+  private counts: Record<AnimalKind, number> = { sheep: 0, chicken: 0, wolf: 0, horse: 0, cow: 0, dog: 0 };
   private countTime = -1;
 
   /* ---- life and death -------------------------------------------------------------- */
@@ -677,7 +682,8 @@ export class Sim {
       return;
     }
     a.dead = true;
-    if (a.kind !== 'human' && a.kind !== 'wolf') this.logAnimalDeath(a, cause);
+    if (a.kind !== 'human' && a.kind !== 'wolf' && a.kind !== 'dog') this.logAnimalDeath(a, cause);
+    if (a.kind === 'dog') onDogDeath(this, a);
     this.byIdMap.delete(a.id);
     // Warriors count the foes they beat, hunters the wolves (for legends)
     const killer = a.attacker !== undefined ? this.byIdMap.get(a.attacker) : undefined;
@@ -849,7 +855,8 @@ export class Sim {
     place('sheep', grass, Math.round(10 * few));
     place('chicken', grass, Math.round(8 * few));
     const forest = spots(T.FOREST, 60);
-    place('wolf', forest.length ? forest : grass, 3);
+    // Wolves in packs of 3–6 (Update 5, phase D)
+    for (let k = 0; k < 2; k++) placePack(this, forest.length ? forest : grass, 3 + Math.floor(rand() * 3), rand);
     place('horse', grass, Math.round(6 * few));
     place('cow', grass, Math.round(6 * few));
     // Far islands: wild horses on some, and sometimes a small people of their own, the islanders

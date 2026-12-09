@@ -15,6 +15,11 @@
  *  - boats: fishers row out in boats and catch more
  *
  * A god gift (Rules tab) hands a people its next invention at once.
+ *
+ * Update 5, phase E: inventions spread to realms in contact (places close by
+ * on the same land, trade partners), the inventor gets a title, and the first
+ * thing that comes of an invention is shown on the map («First cart!»,
+ * `first`, queued in `sim.firsts` for the renderer).
  */
 import { realmIds } from './realms';
 import { researchBonus } from './wonders';
@@ -24,6 +29,7 @@ import type { Sim } from './sim';
 import { peopleBelieves } from './religion';
 import { cultureResearch } from './society';
 import { refOf, story } from './social';
+import { BALANCE } from './balance';
 
 export const INVENTIONS = [
   'tools',
@@ -110,6 +116,8 @@ export interface Found {
   v?: number;
   /** A gift from the gods. */
   g?: 1;
+  /** Learned from this realm (Update 5, phase E). */
+  s?: People;
 }
 
 export interface Tech {
@@ -119,6 +127,8 @@ export interface Tech {
   level?: number;
   /** When and by whom each invention was found (saves from before this have none). */
   by?: Partial<Record<Invention, Found>>;
+  /** Inventions whose first result was already shown on the map (Update 5, phase E). */
+  first?: Invention[];
 }
 
 /** The age a people lives in (0 = Stone Age … 5 = industry). */
@@ -197,8 +207,11 @@ export function researchTick(sim: Sim) {
   }
 }
 
-/** The people learns it; the wisest grown-up among them gets the credit (a gift: the gods). */
-export function invent(sim: Sim, p: People, inv: Invention, gifted = false) {
+/**
+ * The people learns it; the wisest grown-up among them gets the credit (a gift:
+ * the gods; spread: learned from `from`, no inventor).
+ */
+export function invent(sim: Sim, p: People, inv: Invention, gifted = false, from?: People) {
   const t = techOf(sim, p);
   if (t.known.includes(inv)) return;
   const before = ageIndex(sim, p);
@@ -210,12 +223,21 @@ export function invent(sim: Sim, p: People, inv: Invention, gifted = false) {
     sim.chronicle.add({ year: sim.year, kind: 'newAge', a: { id: 0, name: '', people: p }, p, w: AGE_OF[inv], x: capital?.x ?? 0, y: capital?.y ?? 0 });
     celebrate(sim, capital, 'newAge');
   }
-  const people = sim.humans.filter((h) => h.people === p && h.village !== undefined && stage(h, sim.time) !== 'child');
-  const inventor = people.filter((h) => has(h, 'wise')).sort((a, b) => a.born - b.born)[0] ?? people.sort((a, b) => a.born - b.born)[0] ?? (undefined as Human | undefined);
   t.by ??= {};
+  // Learned from neighbours: a smaller line, no inventor
+  if (from) {
+    t.by[inv] = { y: sim.year, s: from };
+    const capital = capitalOf(sim, p);
+    sim.chronicle.add({ year: sim.year, kind: 'inventionSpread', a: { id: 0, name: '', people: p }, p, q: from, w: inv, v: capital?.name, x: capital?.x ?? 0, y: capital?.y ?? 0 });
+    return;
+  }
+  const people = sim.humans.filter((h) => h.people === p && h.village !== undefined && stage(h, sim.time) !== 'child');
+  const inventor = gifted ? undefined : (people.filter((h) => has(h, 'wise')).sort((a, b) => a.born - b.born)[0] ?? people.sort((a, b) => a.born - b.born)[0] ?? (undefined as Human | undefined));
   t.by[inv] = gifted || !inventor ? { y: sim.year, ...(gifted ? { g: 1 as const } : {}) } : { y: sim.year, h: inventor.id, n: inventor.name, v: inventor.village };
   if (inventor) {
     story(inventor, sim, 'invented', inv);
+    // A title for the first thing they found (Update 5, phase E)
+    inventor.inventor ??= inv;
     sim.puff(inventor.x, inventor.y - 0.6, 10, ['#f9c22b', '#ffffff', '#4d9be6']);
   }
   sim.chronicle.add({
@@ -224,9 +246,52 @@ export function invent(sim: Sim, p: People, inv: Invention, gifted = false) {
     a: inventor ? refOf(inventor) : { id: 0, name: '', people: p },
     p,
     w: inv,
-    x: inventor?.x ?? 0,
-    y: inventor?.y ?? 0,
+    // Without an inventor the banner (Update 5, phase E) flies to the capital
+    x: inventor?.x ?? capitalOf(sim, p)?.x ?? 0,
+    y: inventor?.y ?? capitalOf(sim, p)?.y ?? 0,
   });
+}
+
+/**
+ * Once a year: a realm may learn its next invention from a realm it is in
+ * contact with that already knows it (places close by on the same land, or a
+ * trade partner): each such neighbour gives a chance.
+ */
+let spreadYear = -1;
+export function spreadTick(sim: Sim) {
+  if (spreadYear === sim.year) return;
+  spreadYear = sim.year;
+  const B = BALANCE.inventions;
+  const live = sim.villages.filter((v) => !v.ruin && !v.merged);
+  for (const p of realmIds()) {
+    const next = nextInvention(sim, p);
+    if (!next) continue;
+    const mine = live.filter((v) => v.people === p);
+    if (!mine.length) continue;
+    const teachers = new Set<People>();
+    for (const o of live) {
+      if (o.people === p || teachers.has(o.people) || !knows(sim, o.people, next)) continue;
+      const near = mine.some((v) => (Math.hypot(v.x - o.x, v.y - o.y) < B.spreadRange && sim.world.sameLand(v.x, v.y, o.x, o.y)) || v.tradedWith === o.name || o.tradedWith === v.name);
+      if (near) teachers.add(o.people);
+    }
+    if (!teachers.size) continue;
+    if (sim.rand() < Math.min(B.spreadMax, B.spreadChance * teachers.size)) invent(sim, p, next, false, [...teachers][Math.floor(sim.rand() * teachers.size)]);
+  }
+}
+
+/**
+ * The first thing that comes of an invention in a realm (the first cart, the
+ * first field …): a sparkle, a sign on the map and a line in the chronicle,
+ * once per realm and invention.
+ */
+export function first(sim: Sim, p: People, inv: Invention, x: number, y: number) {
+  const t = techOf(sim, p);
+  if (!t.known.includes(inv) || t.first?.includes(inv)) return;
+  (t.first ??= []).push(inv);
+  sim.puff(x, y - 0.6, 12, ['#f9c22b', '#fbff86', '#ffffff']);
+  if (sim.firsts.length < 20) sim.firsts.push({ x, y, w: inv });
+  const v = sim.villages.filter((o) => !o.ruin && o.people === p).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
+  sim.chronicle.add({ year: sim.year, kind: 'firstThing', a: { id: 0, name: '', people: p }, p, w: inv, v: v?.name, x: Math.floor(x), y: Math.floor(y) });
 }
 
 /** The capital of a people, else its biggest place. */

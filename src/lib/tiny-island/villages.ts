@@ -15,7 +15,7 @@ import { villageName } from './names';
 import type { Sim } from './sim';
 import { assignJobs } from './jobs';
 import type { FestivalKind, Piece } from './culture';
-import { knows } from './inventions';
+import { first, knows, type Invention } from './inventions';
 import { BUILDING_COST, crowdedAt, HALF_SIZE, nextBuilding, promote, spoil, tierOf, trade, type Building, type BuildingKind, type PenAnimal, type Tier } from './town';
 import { wantedPen } from './pens';
 import { refOf, story } from './social';
@@ -57,6 +57,9 @@ export interface Village {
   people: People;
   /** Update 5, phase C: what the place is known for (realms.ts), won by what it does. */
   traditions?: Tradition[];
+  /** Update 5, phase D: the scrap heap at the edge (wolves eat there and grow tame) and the year of the first dog. */
+  dump?: { x: number; y: number };
+  firstDog?: number;
   /** Work done towards the traditions (`traditionTick`), a slowly fading count per tradition. */
   craft?: Partial<Record<Tradition, number>>;
   /** The square (tile). */
@@ -712,6 +715,9 @@ function castleBonus(v: Village, sim: Sim) {
 }
 
 /** Called by builders: progress on the site; finished houses appear or get better. */
+/** Buildings that are the first visible result of an invention («First windmill!», Update 5 phase E). */
+const FIRST_BUILDING: Partial<Record<BuildingKind, Invention>> = { windmill: 'windmill', library: 'writing', factory: 'steam', castle: 'castle', station: 'railway' };
+
 export function buildStep(v: Village, sim: Sim, dt: number): boolean {
   const s = v.site;
   if (!s) return true;
@@ -725,7 +731,13 @@ export function buildStep(v: Village, sim: Sim, dt: number): boolean {
     const half = HALF_SIZE[s.kind] ?? 0;
     for (let dy = -half; dy <= half; dy++) for (let dx = -half; dx <= half; dx++) if (sim.world.get(s.x + dx, s.y + dy) === T.FOREST) sim.world.set(s.x + dx, s.y + dy, T.GRASS);
     sim.chronicle.add({ year: sim.year, kind: 'building', a: { id: 0, name: v.name, people: v.people }, v: v.name, w: s.kind, x: s.x, y: s.y });
-  } else if (s.house) s.house.level = s.level;
+    // The first building an invention made possible (Update 5, phase E)
+    const inv = FIRST_BUILDING[s.kind];
+    if (inv) first(sim, v.people, inv, s.x + 0.5, s.y + 0.5);
+  } else if (s.house) {
+    s.house.level = s.level;
+    if (s.level === 2) first(sim, v.people, 'masonry', s.x + 0.5, s.y + 0.5);
+  }
   else v.houses.push({ x: s.x, y: s.y, level: s.level, owners: [] });
   sim.puff(s.x + 0.5, s.y, 6, ['#ffffff', '#f9c22b', '#b2ba90']);
   // Dust, the scaffold falls away, the house hops (phase E)

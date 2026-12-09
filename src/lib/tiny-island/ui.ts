@@ -6,7 +6,7 @@
  * the input on the map (drag to move, wheel / pinch to zoom, paint with a
  * brush, click to place) and the little label over whoever the mouse is on.
  */
-import { ageOf, type Animal, type AnimalKind, type Human, type People } from './agents';
+import { ageOf, type Animal, type AnimalKind, type DogRole, type Human, type People } from './agents';
 import { penVillage } from './pens';
 import type { Camera } from './camera';
 import { SPEEDS, type Sim, type Speed } from './sim';
@@ -32,6 +32,14 @@ export interface Strings {
   lifeFull: string;
   /** Update 5: the hover label of a penned animal. */
   ownedBy: string;
+  /** Update 5, phase D: wolves and dogs under the mouse. */
+  tameness: string;
+  dogOf: string;
+  stray: string;
+  dogRoles: Record<DogRole, string>;
+  petOf: string;
+  /** Update 5, phase E: what a ship under the mouse is doing. */
+  shipTips: Record<'trader' | 'traderEmpty' | 'traderHome' | 'attack' | 'warHome' | 'explorer' | 'settler' | 'home', string>;
 }
 
 type LifeTool = 'human' | AnimalKind;
@@ -44,8 +52,8 @@ function armsText(arms: { club: number; bronze: number; iron: number; musket?: n
 }
 type Tool = 'move' | TerrainKey | LifeTool | 'character' | DisasterTool;
 /** Update 3, phase F: the tools of the Disasters window (a click on the map). */
-export type DisasterTool = 'lightning' | 'volcano' | 'hurricane' | 'rain';
-const DISASTER_TOOLS: readonly string[] = ['lightning', 'volcano', 'hurricane', 'rain'];
+export type DisasterTool = 'lightning' | 'volcano' | 'hurricane' | 'rain' | 'tame';
+const DISASTER_TOOLS: readonly string[] = ['lightning', 'volcano', 'hurricane', 'rain', 'tame'];
 const isDisaster = (t: Tool): t is DisasterTool => DISASTER_TOOLS.includes(t);
 const LIFE_TOOLS: readonly string[] = ['human', 'sheep', 'chicken', 'wolf', 'horse', 'cow'];
 const isLife = (t: Tool): t is LifeTool => LIFE_TOOLS.includes(t);
@@ -347,6 +355,7 @@ export class Controls {
       wolf: this.sim.count('wolf'),
       horse: this.sim.count('horse'),
       cow: this.sim.count('cow'),
+      dog: this.sim.count('dog'),
       villages: this.sim.villages.filter((v) => !v.ruin).length,
     };
     for (const [k, v] of Object.entries(counts)) {
@@ -366,14 +375,31 @@ export class Controls {
     }
     const p = this.cam.toWorld(m.x, m.y);
     const who = this.sim.nearest(p.x / TILE, p.y / TILE + 0.3, 0.8, () => true);
+    // A ship (Update 5, phase E): where it goes and why
+    const ship = who ? undefined : this.sim.ships.find((s) => Math.hypot(s.x - p.x / TILE, s.y - 0.2 - p.y / TILE) < 1.1);
     // Over a village square: what is in its storage
-    const square = who ? undefined : this.sim.villages.find((v) => !v.ruin && Math.hypot(v.x + 0.5 - p.x / TILE, v.y + 0.5 - p.y / TILE) < 1.4);
-    if (!who && !square) {
+    const square = who || ship ? undefined : this.sim.villages.find((v) => !v.ruin && Math.hypot(v.x + 0.5 - p.x / TILE, v.y + 0.5 - p.y / TILE) < 1.4);
+    if (!who && !square && !ship) {
       tip.hidden = true;
       return;
     }
     let text: string;
-    if (square) {
+    if (ship) {
+      const T = this.S.shipTips;
+      const place = (id?: number) => (id !== undefined ? (this.sim.villages.find((v) => v.id === id)?.name ?? '') : '');
+      const home = place(ship.home);
+      const army = ship.army !== undefined ? this.sim.armies.find((a) => a.id === ship.army) : undefined;
+      const target = army ? place(army.target) : place(ship.partner);
+      const people = this.S.peoples[ship.people];
+      text =
+        ship.state === 'home'
+          ? (ship.kind === 'trader' ? T.traderHome : ship.kind === 'warship' ? T.warHome : T.home).replace('{v}', home).replace('{n}', ship.name)
+          : ship.kind === 'trader'
+            ? (ship.cargo ? T.trader : T.traderEmpty).replace('{v}', home).replace('{w}', target)
+            : ship.kind === 'warship'
+              ? T.attack.replace('{w}', target || '…')
+              : (ship.kind === 'explorer' ? T.explorer : T.settler).replace('{n}', ship.name).replace('{p}', people);
+    } else if (square) {
       text = this.S.villageTip
         .replace('{v}', square.name)
         .replace('{p}', String(square.members))
@@ -393,6 +419,16 @@ export class Controls {
       const village = h.village !== undefined ? this.sim.villages.find((v) => v.id === h.village) : undefined;
       const job = h.job ? ` · ${this.S.jobs[h.job]}` : '';
       text = `${h.name} · ${village ? village.name : this.S.peoples[h.people]}${job} · ${age} · ${this.S.doing[h.doing] ?? h.doing}`;
+    } else if (who!.kind === 'dog') {
+      const d = who as Animal;
+      const v = d.village !== undefined ? this.sim.villages.find((x) => x.id === d.village && !x.ruin) : undefined;
+      const master = d.master !== undefined ? (this.sim.byId(d.master) as Human | undefined) : undefined;
+      const role = d.role ? ` · ${this.S.dogRoles[d.role]}` : '';
+      const pet = d.role === 'pet' && master && !master.dead ? ` · ${this.S.petOf.replace('{o}', master.name)}` : '';
+      text = `${d.name ?? this.S.life.dog} · ${v ? this.S.dogOf.replace('{v}', v.name) : this.S.stray}${role}${pet} · ${this.S.age.replace('{n}', String(Math.floor(ageOf(d, this.sim.time))))}`;
+    } else if (who!.kind === 'wolf') {
+      const w = who as Animal;
+      text = `${this.S.life.wolf} · ${this.S.age.replace('{n}', String(Math.floor(ageOf(w, this.sim.time))))}${(w.tame ?? 0) >= 1 ? ` · ${this.S.tameness.replace('{n}', String(Math.floor(w.tame ?? 0)))}` : ''}`;
     } else {
       const owner = penVillage(this.sim, who as Animal);
       text = `${this.S.life[who!.kind as AnimalKind]} · ${this.S.age.replace('{n}', String(Math.floor(ageOf(who!, this.sim.time))))}${owner ? ` · ${this.S.ownedBy.replace('{v}', owner.name)}` : ''}`;

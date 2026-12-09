@@ -489,7 +489,7 @@ export function load(sim: Sim, world: World): boolean {
       // level was lost on loading before; by (who found what) came with the inventions view
       const by: Tech['by'] = {};
       for (const [inv, f] of Object.entries(t.by ?? {})) if (f && typeof f.y === 'number') by[inv as keyof typeof by] = f;
-      sim.tech.set(p, { known: [...t.known], progress: t.progress, level: t.level, by });
+      sim.tech.set(p, { known: [...t.known], progress: t.progress, level: t.level, by, ...(t.first ? { first: [...t.first] } : {}) });
     }
   else oldTech(sim);
   setNextId(d.nextAgentId);

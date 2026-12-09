@@ -8,12 +8,13 @@
  *
  * Needs go from 0 (desperate) to 100 (fine), so `100 - need` is the urge.
  */
+import { huntDog } from './dogs';
 import { onBrawlEnd, revengeTarget } from './drama';
 import { approach, dist, FOOD_VALUE, goTo, has, randomSpot, stage, stat, tileOf, walk, type Animal, type Human, type Resource, type Task, type TaskKind } from './agents';
 import { buildStep, gatherTime, perksOf, villageOf, type Village } from './villages';
 import { FARM_TIME, farmSpot, HARVEST, jobUrge, smithTask, toolFactor, wearTools } from './jobs';
 import { hasBuilding } from './town';
-import { knows, progressWork } from './inventions';
+import { first, knows, progressWork } from './inventions';
 import { BALANCE } from './balance';
 import { catchAnimal, herdWork, keepsPens } from './pens';
 import { believes, nextPilgrimage, pilgrimSite, preach, preachTarget } from './religion';
@@ -918,7 +919,8 @@ export function actHuman(h: Human, sim: Sim, dt: number) {
         h.facing = prey.x > h.x ? 1 : -1;
         if (sim.time >= h.hitAt) {
           h.hitAt = sim.time + 0.8;
-          if (sim.hit(h, prey, 10 * perksOf(sim, h).fight * might(h))) {
+          // A hunting dog of the place along: twice as fast (Update 5, phase D)
+          if (sim.hit(h, prey, 10 * perksOf(sim, h).fight * might(h) * (huntDog(sim, h) ? BALANCE.dogs.huntBonus : 1))) {
             h.food += prey.kind === 'cow' ? 6 : prey.kind === 'sheep' ? 4 : 2;
             trespass(h, sim);
             end(h);
@@ -979,6 +981,9 @@ export function actHuman(h: Human, sim: Sim, dt: number) {
       if (task.work <= 0) {
         if (!task.make || task.make === 'tool') v.tools++;
         else v.arms[task.make]++;
+        // The first of its kind (Update 5, phase E)
+        const made = !task.make || task.make === 'tool' ? 'tools' : task.make === 'armor' ? (knows(sim, h.people, 'chainmail') ? 'chainmail' : null) : task.make === 'musket' ? 'gunpowder' : task.make === 'club' ? null : task.make;
+        if (made) first(sim, h.people, made, h.x, h.y);
         end(h);
       }
       return;
@@ -1152,6 +1157,7 @@ function actWork(h: Human, sim: Sim, task: Task, dt: number, speed: number) {
           if (t === T.FOREST) v.wood += 2;
           w.set(task.tx, task.ty, T.FIELD);
           v.fields++;
+          first(sim, h.people, 'agriculture', task.tx + 0.5, task.ty + 0.5);
         }
         return end(h);
       }
@@ -1178,6 +1184,7 @@ function actWork(h: Human, sim: Sim, task: Task, dt: number, speed: number) {
       if (i >= 0) {
         w.fish[i]--;
         // With boats they row out and catch one more
+        if (knows(sim, h.people, 'boats')) first(sim, h.people, 'boats', task.tx + 0.5, task.ty + 0.5);
         n = (perksOf(sim, h).fish > 1 ? 3 : 2) + (knows(sim, h.people, 'boats') ? 1 : 0) + (knows(sim, h.people, 'navigation') ? 1 : 0) + (believes(sim, h, 'sea') ? 1 : 0);
       }
     } else if (task.res === 'wood') {
@@ -1192,7 +1199,10 @@ function actWork(h: Human, sim: Sim, task: Task, dt: number, speed: number) {
     }
     if (!n) return end(h);
     // The wheel: wood, stone and ore go home on a cart, twice as much
-    if (task.res !== 'food' && knows(sim, h.people, 'wheel')) n *= 2;
+    if (task.res !== 'food' && knows(sim, h.people, 'wheel')) {
+      n *= 2;
+      first(sim, h.people, 'wheel', h.x, h.y);
+    }
     trespass(h, sim);
     h.carry = { res: task.res!, n };
     task.phase = 'return';

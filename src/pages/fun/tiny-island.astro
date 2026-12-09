@@ -75,6 +75,11 @@ const strings = {
   life: T.life,
   lifeFull: T.lifeFull,
   ownedBy: T.ownedBy,
+  tameness: T.tameness,
+  dogOf: T.dogOf,
+  stray: T.stray,
+  dogRoles: T.dogRoles,
+  petOf: T.petOf,
   doing: T.doing,
   traits: T.traits,
   chronicle: T.chronicle,
@@ -88,6 +93,9 @@ const strings = {
   tiers: T.tiers,
   buildings: T.buildings,
   inventions: T.inventions,
+  inventorTitle: T.inventorTitle,
+  banners: T.banners,
+  shipTips: T.shipTips,
   weapons: T.weapons,
   armor: T.armor,
   kingdoms: T.kingdoms,
@@ -155,6 +163,7 @@ const disasterTools = [
   { key: 'volcano', icon: '🌋' },
   { key: 'hurricane', icon: '🌀' },
   { key: 'rain', icon: '🌧️' },
+  { key: 'tame', icon: '🐕' },
 ] as const;
 const speeds = [
   { value: 0, label: '❚❚', aria: T.pause },
@@ -189,6 +198,7 @@ const speeds = [
         <span title={T.life.wolf}>🐺 <b data-pop="wolf">0</b></span>
         <span title={T.life.horse}>🐎 <b data-pop="horse">0</b></span>
         <span title={T.life.cow}>🐄 <b data-pop="cow">0</b></span>
+        <span title={T.life.dog}>🐕 <b data-pop="dog">0</b></span>
         <span title={T.villages}>🏘️ <b data-pop="villages">0</b></span>
       </p>
       <div class="ti__speed" role="group" aria-label={T.speedLabel}>
@@ -319,6 +329,14 @@ const speeds = [
           <span class="ti__rule-end">+</span>
         </label>
         <label class="ti__check"><input type="checkbox" data-cine-clean /> {T.cinema.clean}</label>
+        <label class="ti__check ti__select">
+          <span>💡 {T.banners.setting}</span>
+          <select data-banner-mode>
+            <option value="all">{T.banners.modes.all}</option>
+            <option value="ages">{T.banners.modes.ages}</option>
+            <option value="off">{T.banners.modes.off}</option>
+          </select>
+        </label>
         </div>
       </section>
 
@@ -331,7 +349,7 @@ const speeds = [
         <div class="ti__tools" role="group" aria-label={B.disasters}>
           {
             disasterTools.map((d) => (
-              <button type="button" class="ti__tool" data-tool={d.key} aria-pressed="false" title={T.disasters.tools[d.key]}>
+              <button type="button" class="ti__tool" data-tool={d.key} aria-pressed="false" title={d.key === 'tame' ? T.disasters.tameTitle : T.disasters.tools[d.key]}>
                 <span class="ti__emoji" aria-hidden="true">{d.icon}</span>
                 <span>{T.disasters.tools[d.key]}</span>
               </button>
@@ -632,6 +650,8 @@ const speeds = [
       </div>
     </div>
     <p class="ti__tip" data-tip hidden></p>
+    <div class="ti-banners" data-banners-stack aria-live="polite"></div>
+    <div class="ti-agecard" data-age-card role="status" hidden></div>
     <noscript><p class="ti__nojs">{T.noJs}</p></noscript>
   </div>
 </Fun>
@@ -3622,6 +3642,192 @@ const speeds = [
     .ti-e__stat .ti-e__label {
       grid-column: 1 / -1;
     }
+  }
+
+  /* Update 5, phase E: invention banners top centre, the card of a new age, the inventor's title */
+  .ti-banners {
+    position: absolute;
+    top: calc(var(--ti-top-h, 60px) + 18px);
+    left: 50%;
+    z-index: 4;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    width: min(560px, calc(100% - 24px));
+    transform: translateX(-50%);
+    pointer-events: none;
+  }
+
+  .ti-banners :global(.ti-banner) {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    max-width: 100%;
+    padding: 7px 14px 7px 9px;
+    color: var(--ti-ink);
+    background: linear-gradient(180deg, var(--ti-parch-light), var(--ti-parch));
+    border: 2px solid var(--ti-wood-dark);
+    border-radius: 3px;
+    box-shadow:
+      inset 0 0 0 2px var(--ti-gold-light),
+      0 3px 0 var(--ti-wood-dark),
+      0 6px 14px rgb(0 0 0 / 0.25);
+    font-family: var(--ti-pixel);
+    font-size: 14px;
+    text-align: left;
+    cursor: pointer;
+    pointer-events: auto;
+    animation: ti-banner-in 0.35s ease-out;
+  }
+
+  .ti-banners :global(.ti-banner:hover),
+  .ti-banners :global(.ti-banner:focus-visible) {
+    background: linear-gradient(180deg, #fffaf0, var(--ti-parch-light));
+    outline: 2px solid var(--ti-gold);
+    outline-offset: 1px;
+  }
+
+  .ti-banners :global(.ti-banner strong) {
+    color: var(--ti-wood-dark);
+    letter-spacing: 0.04em;
+  }
+
+  .ti-banners :global(.ti-banner__icon) {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    background: var(--ti-gold-light);
+    border: 2px solid var(--ti-wood);
+    border-radius: 50%;
+    font-size: 17px;
+  }
+
+  .ti-banners :global(.ti-banner--small) {
+    padding: 4px 12px 4px 6px;
+    font-size: 12px;
+    box-shadow:
+      0 2px 0 var(--ti-wood-dark),
+      0 4px 10px rgb(0 0 0 / 0.2);
+  }
+
+  .ti-banners :global(.ti-banner--small .ti-banner__icon) {
+    width: 22px;
+    height: 22px;
+    font-size: 13px;
+  }
+
+  .ti-banners :global(.ti-banner.is-going) {
+    opacity: 0;
+    transform: translateY(-6px);
+    transition:
+      opacity 0.3s,
+      transform 0.3s;
+  }
+
+  @keyframes ti-banner-in {
+    from {
+      opacity: 0;
+      transform: translateY(-10px);
+    }
+  }
+
+  .ti-agecard {
+    position: absolute;
+    top: 48%;
+    left: 50%;
+    z-index: 4;
+    display: grid;
+    gap: 4px;
+    padding: 16px 34px 18px;
+    color: var(--ti-ink);
+    text-align: center;
+    background: linear-gradient(180deg, var(--ti-parch-light), var(--ti-parch-dark));
+    border: 3px solid var(--ti-wood-dark);
+    border-radius: 4px;
+    box-shadow:
+      inset 0 0 0 3px var(--ti-gold),
+      0 4px 0 var(--ti-wood-dark),
+      0 12px 30px rgb(0 0 0 / 0.35);
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+  }
+
+  .ti-agecard[hidden] {
+    display: none;
+  }
+
+  .ti-agecard.is-in {
+    animation: ti-age-in 0.6s ease-out;
+  }
+
+  .ti-agecard :global(small) {
+    color: var(--ti-muted);
+    font-family: var(--ti-pixel);
+    font-size: 13px;
+  }
+
+  .ti-agecard :global(strong) {
+    color: var(--ti-wood-dark);
+    font-family: var(--ti-book);
+    font-size: clamp(24px, 5vw, 40px);
+    letter-spacing: 0.02em;
+  }
+
+  @keyframes ti-age-in {
+    from {
+      opacity: 0;
+      transform: translate(-50%, -50%) scale(0.85);
+    }
+  }
+
+  .ti.is-cinema .ti-banners,
+  .ti.is-saga .ti-banners,
+  .ti.is-cinema .ti-agecard,
+  .ti.is-saga .ti-agecard {
+    display: none !important;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ti-banners :global(.ti-banner),
+    .ti-agecard.is-in {
+      animation: none;
+    }
+
+    .ti-banners :global(.ti-banner.is-going) {
+      transition: none;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .ti-banners :global(.ti-banner) {
+      font-size: 12px;
+    }
+  }
+
+  .ti__select {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .ti__select select {
+    padding: 2px 6px;
+    color: var(--ti-ink);
+    background: var(--ti-parch-light);
+    border: 2px solid var(--ti-wood);
+    border-radius: 3px;
+    font: inherit;
+  }
+
+  .ti__profile :global(.ti-p__title) {
+    margin: -4px 0 4px;
+    color: var(--ti-wood);
+    font-family: var(--ti-pixel);
+    font-size: 13px;
   }
 
   /* Profile: family name and memories (phase C) */

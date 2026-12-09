@@ -5,6 +5,7 @@
  * then people, animals, graves and puffs, the brush outline and the glow of
  * windows and fires go on top (no nights since Update 3). Figures are tiny pixel sprites drawn from strings.
  */
+import { FURS } from './dogs';
 import { colorOf, isRealm, type Style, styleOf } from './realms';
 import { brushTiles, type BrushShape } from './brush';
 import { GREY_HAIR, hasPower, stage, type Agent, type Human, type Look, type People, type Power, type Thought } from './agents';
@@ -63,6 +64,14 @@ const CHICKEN_COLORS = { r: '#e83b3b', w: '#ffffff', y: '#fbb954' };
 const WOLF = ['.....g.g', 'g...gggg', 'gggggggk', '.gggggg.', '.d.d.d.d'];
 const WOLF_RUN = ['.....g.g', '.g..gggg', 'gggggggk', '.gggggg.', 'd.d...d.'];
 const WOLF_COLORS = { g: '#9babb2', k: '#2e222f', d: '#625565' };
+/** Dogs (Update 5, phase D): smaller than wolves, in many fur colours, wagging their tail. */
+const DOG = ['t....f.', '.t..ffk', '.fffff.', '.d.d.d.'];
+const DOG_WAG = ['.....f.', 'tt..ffk', '.fffff.', '.d.d.d.'];
+const DOG_RUN = ['.....f.', 'tt..ffk', '.fffff.', 'd.d..d.'];
+const DOG_COLORS = FURS.map((c) => ({ f: c.f, t: c.f, d: c.d, k: '#2e222f' }));
+/** The scrap heap at the edge of a place: earth, bones and leftovers. */
+const HEAP = ['..wb..', '.bwbb.', 'bbgbwb'];
+const HEAP_COLORS = { b: '#966c6c', w: '#ffffff', g: '#676633' };
 /** Horses (phase F): wild on the grass, or carrying a rider. */
 const HORSE = ['......h.', '.....hhk', 'mhhhhhh.', '.hhhhhh.', '.h.h.h.h', '.d.d.d.d'];
 const HORSE_RUN = ['......h.', '.....hhk', 'mhhhhhh.', '.hhhhhh.', 'h..hh..h', 'd..dd..d'];
@@ -76,10 +85,55 @@ const SHED = ['.rrrrrr.', 'rrrrrrrr', '.wwwwww.', '.wDwwyw.', '.WDWWWW.'];
 const SHIPS: Record<ShipKind, string[]> = {
   explorer: ['....f.....', '....ms....', '....mss...', '....msss..', '....mssss.', 'hhhhhhhhhh', '.HHHHHHHH.'],
   settler: ['...f....f...', '...ms...ms..', '...mss..mss.', '...msss.msss', '.pp.pp..pp..', 'hhhhhhhhhhhh', '.HHHHHHHHHH.'],
-  trader: ['.....f......', '.....ms.....', '.....mss....', '.cc..msss...', '.ccC.mssss..', 'hhhhhhhhhhhh', '.HHHHHHHHHH.'],
-  warship: ['....f.....f...', '....mc....mc..', '....mcc...mcc.', '....mccc..mccc', '....mcccc.mccc', 'hhhhhhhhhhhhhh', 'hkhkhkhkhkhkhh', '.HHHHHHHHHHHH.'],
+  // Update 5, phase E: the trader wide and round, a light sail with a coin, barrels and crates, a small white flag
+  trader: [
+    '......w.......',
+    '......mw......',
+    '......mss.....',
+    '......msss....',
+    '......msoos...',
+    '......msooss..',
+    '.bCC..msssss..',
+    '.bCCC.mssssss.',
+    '.hhhhhhhhhhhh.',
+    'hhhhhhhhhhhhhh',
+    '.HHHHHHHHHHHH.',
+    '...HHHHHHHH...',
+  ],
+  warship: [],
 };
 const SHIP_COLORS = { h: '#9e4539', H: '#4c3e24', m: '#4c3e24', s: '#ffffff', p: '#fca790', C: '#9e4539', k: '#2e222f' };
+const TRADER_COLORS = { ...SHIP_COLORS, w: '#ffffff', o: '#f9c22b', b: '#9e4539', C: '#e6904e' };
+/**
+ * The warship (Update 5, phase E): long and narrow with a pointed bow, sails in
+ * the colour of the realm with its arms (a golden cross), shields at the rail,
+ * cannon ports once gunpowder is known (else oars), the big realm flag and in
+ * a war the red war flag on the second mast.
+ */
+function warshipRows(war: boolean, guns: boolean): string[] {
+  const rows = [
+    '...mfff.....mrr.....',
+    '...mffff....mrrr....',
+    '...m........m.......',
+    '...mccc.....mccc....',
+    '...mcacc....mcacc...',
+    '...maaac....maaac...',
+    '...mcacc....mcacc...',
+    '...mcccc....mccccc..',
+    '.xyxyxyxyxyxyxyxy...',
+    'hhhhhhhhhhhhhhhhhhhh',
+    '.HHHHHHHHHHHHHHHHH..',
+    guns ? '..HkHkHkHkHkHkHH....' : '..HHHHHHHHHHHHHH....',
+    guns ? '....................' : '..o.o.o.o.o.o.o.....',
+  ];
+  return war ? rows : rows.map((r) => r.replace(/r/g, '.'));
+}
+const WARSHIPS = [warshipRows(false, false), warshipRows(false, true), warshipRows(true, false), warshipRows(true, true)];
+const WAR_COLORS = { ...SHIP_COLORS, a: '#f9c22b', y: '#9babb2', r: '#e83b3b', o: '#4c3e24', h: '#7a3045', H: '#45293f' };
+/** Little badges over ships (screen pixels, Update 5 phase E): a coin for traders, a sword for warships. */
+const COIN_ICON = ['.ooo.', 'oyyyo', 'oyoyo', 'oyyyo', '.ooo.'];
+const SWORD_ICON = ['....s', '...s.', 'g.s..', '.g...', 'h.g..'];
+const ICON_COLORS: Record<string, string> = { o: '#f79617', y: '#f9c22b', s: '#ffffff', g: '#f9c22b', h: '#cd683d' };
 const WRECK = ['..m.......', '...m......', 'hh.hhh.hh.', '.HH.HHH...'];
 // Buildings, bottom centre on the tile (houses, town hall, temple, smithy, tavern and palace: house-art.ts).
 const HOUSE_COLORS = { w: '#cd683d', W: '#9e4539', g: '#c7dcd0', G: '#9babb2', y: '#484a77', D: '#4c3e24' };
@@ -381,6 +435,13 @@ export class Renderer {
   private selected: number | null = null;
   /** Names over the main characters (Update 4, phase C), from zoom 3: [x, y, name] in world px. */
   private heroNames: [number, number, string][] = [];
+  /** Update 5, phase E: badges over ships [x, y in world px, kind, attacking], refreshed every frame. */
+  private shipIcons: [number, number, 'coin' | 'sword', boolean][] = [];
+  /** «First cart!» signs on the map, for five seconds (real time). */
+  private firstSigns: { x: number; y: number; text: string; until: number }[] = [];
+  /** Icons of the inventions (the newest one on every village sign) and the text of a «First …!» sign. */
+  inventionIcons: Record<string, string> = {};
+  firstLabel: (w: string) => string | null = () => null;
   /** Update 3: the house or building whose profile is open (a golden frame). */
   selectedBuilding: { kind: string; village: number; x: number; y: number; id?: number } | null = null;
   /** Update 3, phase D: the places tinted in the colour of their faith (Religions tab). */
@@ -752,6 +813,9 @@ export class Renderer {
       }
 
       // The wall around the houses: a palisade, stone with towers, a castle wall (Update 3)
+      // The scrap heap where wolves come to eat (Update 5, phase D)
+      if (v.dump && !v.ruin && this.zoom >= 1) this.figure(HEAP, HEAP_COLORS, v.dump.x * TILE + 4, v.dump.y * TILE + 6, false, undefined, true);
+
       if (!v.ruin && v.buildings.some((b) => b.kind === 'wall')) {
         const full = wallMax(sim, v);
         this.wall(sim, v, cx, cy, 1 - (v.wallHp ?? full) / full);
@@ -1650,7 +1714,10 @@ export class Renderer {
       const faith = !v.ruin && v.faith !== undefined ? sim.religions.find((r) => r.id === v.faith) : undefined;
       // …and stars for its culture (Update 3, from the second level on)
       const stars = !v.ruin && (v.culture ?? 0) >= 1 ? ` ${'★'.repeat((v.culture ?? 0) + 1)}` : '';
-      const mark = `${faith ? ` ${SYMBOL_ICON[faith.symbol]}` : ''}${stars}`;
+      // …and the icon of the newest invention of its realm (Update 5, phase E)
+      const known = v.ruin ? undefined : sim.tech.get(v.people)?.known;
+      const newest = known?.length ? this.inventionIcons[known[known.length - 1]] : undefined;
+      const mark = `${faith ? ` ${SYMBOL_ICON[faith.symbol]}` : ''}${stars}${newest ? ` ${newest}` : ''}`;
       const text = v.ruin ? `${v.name} · ${ruinsLabel}` : tier === 'village' ? `${name}${mark}` : `${name} · ${this.tierLabels[tier] ?? tier}${mark}`;
       // A little wooden sign with a parchment plate and a dot in the colour of the people
       ctx.font = `600 ${Math.round((tier === 'city' ? 14 : tier === 'town' ? 13 : 12) * dpr)}px "Pixelify Sans Variable", system-ui, sans-serif`;
@@ -1693,6 +1760,65 @@ export class Renderer {
         ctx.fillText(name, sx, sy);
       }
     }
+    this.drawShipIcons(cam);
+    this.drawFirstSigns(cam);
+  }
+
+  /** world px → screen px of the canvas */
+  private screen(cam: Camera, x: number, y: number) {
+    const dpr = this.dpr;
+    return { sx: (x - cam.x) * cam.zoom * dpr + (cam.vw / 2) * dpr, sy: (y - cam.y) * cam.zoom * dpr + (cam.vh / 2) * dpr };
+  }
+
+  /** From afar (zoom up to 2) a coin over every trader and a sword over every warship; attacking warships always. */
+  private drawShipIcons(cam: Camera) {
+    const ctx = this.ctx;
+    const s = Math.max(1, Math.round(2 * this.dpr));
+    for (const [x, y, kind, attacking] of this.shipIcons) {
+      if (cam.zoom > 2 && !attacking) continue;
+      const { sx, sy } = this.screen(cam, x, y);
+      const icon = kind === 'coin' ? COIN_ICON : SWORD_ICON;
+      const x0 = Math.round(sx - 2.5 * s);
+      const y0 = Math.round(sy - 5 * s - 4 * this.dpr);
+      ctx.fillStyle = attacking ? 'rgba(174, 35, 52, 0.85)' : 'rgba(46, 34, 47, 0.7)';
+      ctx.fillRect(x0 - s, y0 - s, 7 * s, 7 * s);
+      for (let r = 0; r < 5; r++)
+        for (let c = 0; c < 5; c++) {
+          const ch = icon[r][c];
+          if (ch === '.') continue;
+          ctx.fillStyle = ICON_COLORS[ch];
+          ctx.fillRect(x0 + c * s, y0 + r * s, s, s);
+        }
+    }
+  }
+
+  /** «First cart!»: a little golden sign over the spot, fading out. */
+  private drawFirstSigns(cam: Camera) {
+    if (!this.firstSigns.length) return;
+    const ctx = this.ctx;
+    const dpr = this.dpr;
+    const now = performance.now();
+    ctx.font = `700 ${Math.round(12 * dpr)}px "Pixelify Sans Variable", system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const f of this.firstSigns) {
+      const { sx, sy: base } = this.screen(cam, f.x, f.y);
+      const left = f.until - now;
+      const rise = Math.min(1, (5000 - left) / 400);
+      const sy = base - (22 + 8 * rise) * dpr;
+      if (sx < -80 || sy < -20 || sx > this.canvas.width + 80 || sy > this.canvas.height + 20) continue;
+      ctx.globalAlpha = Math.max(0, Math.min(1, left / 600));
+      const w = ctx.measureText(f.text).width + 14 * dpr;
+      const h = 18 * dpr;
+      ctx.fillStyle = '#4c3e24';
+      ctx.fillRect(sx - 1 * dpr, sy + h / 2, 2 * dpr, 8 * dpr);
+      ctx.fillRect(sx - w / 2, sy - h / 2, w, h);
+      ctx.fillStyle = '#f9c22b';
+      ctx.fillRect(sx - w / 2 + 2 * dpr, sy - h / 2 + 2 * dpr, w - 4 * dpr, h - 4 * dpr);
+      ctx.fillStyle = '#2e222f';
+      ctx.fillText(f.text, sx, sy + dpr);
+    }
+    ctx.globalAlpha = 1;
   }
 
   /** The place whose sign is under (x, y) in CSS px, or null. */
@@ -1743,7 +1869,16 @@ export class Renderer {
       this.figure(WRECK, SHIP_COLORS, wr.x * TILE, wr.y * TILE + 3, false);
     }
     ctx.globalAlpha = 1;
+    this.shipIcons = [];
     for (const ship of sim.ships) if (visible(ship)) this.ship(ship, sim);
+    // «First …!» signs (Update 5, phase E)
+    const now = performance.now();
+    for (const f of sim.firsts) {
+      const text = this.firstLabel(f.w);
+      if (text) this.firstSigns.push({ x: f.x * TILE, y: f.y * TILE, text, until: now + 5000 });
+    }
+    sim.firsts.length = 0;
+    if (this.firstSigns.length) this.firstSigns = this.firstSigns.filter((f) => f.until > now).slice(-8);
     // The exiles' ship on its way to the beach (Update 4, phase F)
     const arr = sim.saga?.arrival;
     if (arr && !arr.done && sim.time >= arr.t0) {
@@ -1798,6 +1933,7 @@ export class Renderer {
       else if (a.kind === 'chicken') this.figure(CHICKEN, CHICKEN_COLORS, px, py, flip, SMALL);
       else if (a.kind === 'horse') this.figure(a.moving && step ? HORSE_RUN : HORSE, HORSE_COLORS, px, py, flip, SMALL);
       else if (a.kind === 'cow') this.figure(COW, COW_COLORS, px, py, flip, SMALL);
+      else if (a.kind === 'dog') this.figure(a.moving ? (step ? DOG_RUN : DOG) : Math.floor(sim.time * 4 + a.id) % 2 ? DOG_WAG : DOG, DOG_COLORS[a.fur ?? 0] ?? DOG_COLORS[0], px, py, flip, SMALL);
       else this.figure(a.moving && step ? WOLF_RUN : WOLF, WOLF_COLORS, px, py, flip, SMALL);
     }
 
@@ -1931,16 +2067,30 @@ export class Renderer {
     const ctx = this.ctx;
     const cloth = colorOf(ship.people);
     const bob = Math.round(Math.sin(sim.time * 2.2 + ship.id) * 0.6);
-    const px = ship.x * TILE;
-    const py = ship.y * TILE + 3 + bob;
-    const rows = SHIPS[ship.kind];
+    // Warships of one army sail in formation: behind and beside the first (Update 5, phase E)
+    let ox = 0;
+    let oy = 0;
+    if (ship.army !== undefined) {
+      const k = sim.ships.filter((s) => s.army === ship.army).indexOf(ship);
+      if (k > 0) {
+        ox = -ship.facing * Math.ceil(k / 2) * 14;
+        oy = k % 2 ? 8 : -8;
+      }
+    }
+    const px = ship.x * TILE + ox;
+    const py = ship.y * TILE + 3 + bob + oy;
+    const war = ship.kind === 'warship' && atWar(sim, { people: ship.people, village: ship.home });
+    const rows = ship.kind === 'warship' ? WARSHIPS[(war ? 2 : 0) + (knows(sim, ship.people, 'gunpowder') ? 1 : 0)] : SHIPS[ship.kind];
     if (ship.moving) {
       ctx.fillStyle = '#c7dcd0';
       const back = Math.round(px - ship.facing * (rows[0].length / 2 + 2));
       ctx.fillRect(back, Math.round(py) - 1, 2, 1);
       ctx.fillRect(back - ship.facing * 3, Math.round(py), 2, 1);
     }
-    this.figure(rows, { ...SHIP_COLORS, f: cloth.cloth, c: ship.kind === 'trader' ? '#e6904e' : cloth.cloth }, px, py, ship.facing < 0, SMALL);
+    const colors =
+      ship.kind === 'trader' ? TRADER_COLORS : ship.kind === 'warship' ? { ...WAR_COLORS, f: cloth.cloth, c: cloth.cloth, x: cloth.dark } : { ...SHIP_COLORS, f: cloth.cloth, c: cloth.cloth };
+    this.figure(rows, colors, px, py, ship.facing < 0, SMALL);
+    if (ship.kind === 'trader' || ship.kind === 'warship') this.shipIcons.push([px, py - rows.length - 3, ship.kind === 'trader' ? 'coin' : 'sword', ship.kind === 'warship' && ship.state === 'out']);
     if (ship.hp < ship.maxHp) {
       const w = 10;
       const x = Math.round(px - w / 2);

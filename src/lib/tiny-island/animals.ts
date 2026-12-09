@@ -5,18 +5,21 @@
  *  - wolves get hungry, hunt sheep and chickens, and when very hungry a person
  *    who is alone; three or more people close by scare them off
  * Everyone dies of old age; wolves also starve.
+ * Update 5, phase D: packs, pups, taming and dogs live in dogs.ts.
  */
 import { ageOf, approach, dist, goTo, randomSpot, tileOf, walk, type Agent, type Animal, type Task, type TaskKind, hasPower, type Human } from './agents';
 import { CAPS, type Sim } from './sim';
 import { guarded, penHome } from './pens';
+import { calmWolf, eatScrap, followPack, harmless, peacefulWolf, tameWolf, thinkDog, wolfPup } from './dogs';
+import { BALANCE } from './balance';
 
-function setTask(a: Animal, task: Task | null) {
+export function setTask(a: Animal, task: Task | null) {
   a.task = task;
   a.path = null;
   a.moving = false;
 }
 
-const task = (kind: TaskKind, sim: Sim, x: number, y: number, extra: Partial<Task> = {}): Task => ({
+export const task = (kind: TaskKind, sim: Sim, x: number, y: number, extra: Partial<Task> = {}): Task => ({
   kind,
   tx: x,
   ty: y,
@@ -35,7 +38,7 @@ function flee(a: Animal, sim: Sim, from: { x: number; y: number }) {
   goTo(a, sim.world, spot.x, spot.y);
 }
 
-function wander(a: Animal, sim: Sim, radius: number) {
+export function wander(a: Animal, sim: Sim, radius: number) {
   const spot = randomSpot(sim.world, a, radius, sim.rand);
   if (!spot) return;
   setTask(a, task('wander', sim, spot.x, spot.y, { work: 1 + sim.rand() * 2 }));
@@ -56,6 +59,7 @@ export function thinkAnimal(a: Animal, sim: Sim) {
     return;
   }
   if (a.kind === 'wolf') thinkWolf(a, sim);
+  else if (a.kind === 'dog') thinkDog(a, sim);
   else thinkPrey(a, sim);
 }
 
@@ -86,7 +90,8 @@ function thinkPrey(a: Animal, sim: Sim) {
     return;
   }
   const attacker = sim.byId(a.attacker);
-  const wolf = sim.nearest(a.x, a.y, 5, (o) => o.kind === 'wolf');
+  // Tame wolves (Update 5) frighten nobody
+  const wolf = sim.nearest(a.x, a.y, 5, (o) => o.kind === 'wolf' && !peacefulWolf(o as Animal));
   const threat = attacker && sim.time - a.attackedAt < 3 ? attacker : wolf;
   if (threat) {
     if (a.task?.kind !== 'flee') flee(a, sim, threat);
@@ -100,7 +105,8 @@ function thinkPrey(a: Animal, sim: Sim) {
 
 function thinkWolf(w: Animal, sim: Sim) {
   const people = sim.near(w.x, w.y, 5, (o) => o.kind === 'human');
-  if (people.length >= 3) {
+  // Tame wolves (Update 5, phase D) no longer run from people
+  if (people.length >= 3 && !calmWolf(w)) {
     if (w.task?.kind !== 'flee') {
       const cx = people.reduce((s, p) => s + p.x, 0) / people.length;
       const cy = people.reduce((s, p) => s + p.y, 0) / people.length;
@@ -113,14 +119,18 @@ function thinkWolf(w: Animal, sim: Sim) {
     if (w.task?.kind !== 'flee') flee(w, sim, attacker);
     return;
   }
-  if (w.hunger > 60) maybeBreed(w, sim, 0.012);
-  if (w.task?.kind === 'hunt' || w.task?.kind === 'flee') return;
+  if (w.hunger > 60 && sim.rand() < BALANCE.dogs.wolfPups) wolfPup(w, sim);
+  if (w.dead || w.kind !== 'wolf' || w.task?.kind === 'hunt' || w.task?.kind === 'flee') return;
+  // Scraps at the edge of a place, food from kind people: slowly tamer (Update 5, phase D)
+  if (tameWolf(w, sim)) return;
+  if (w.kind !== 'wolf') return;
 
   if (w.hunger < 45) {
-    // Penned animals behind a stone wall (Update 3) or with their shepherd close by (Update 5) are out of reach
-    let prey: Agent | null = sim.nearest(w.x, w.y, 20, (o) => (o.kind === 'sheep' || o.kind === 'chicken') && sim.huntable(o.kind) && !guarded(sim, o as Animal));
-    // Very hungry: someone who is alone will do
-    if (!prey && w.hunger < 30) {
+    // Penned animals behind a stone wall (Update 3) or with their shepherd or herding dog close by (Update 5) are out of reach; tame wolves only take wild game
+    const peaceful = peacefulWolf(w);
+    let prey: Agent | null = sim.nearest(w.x, w.y, w.hunger < 25 ? 35 : 20, (o) => (o.kind === 'sheep' || o.kind === 'chicken') && sim.huntable(o.kind) && sim.world.sameLand(w.x, w.y, o.x, o.y) && (peaceful ? (o as Animal).pen === undefined : !guarded(sim, o as Animal)));
+    // Very hungry: someone who is alone will do (not while wolves are few, and never a tame one)
+    if (!prey && w.hunger < 30 && !harmless(sim, w)) {
       prey = sim.nearest(w.x, w.y, 12, (o) => o.kind === 'human' && !hasPower(o as Human, 'wolfWhisperer') && sim.near(o.x, o.y, 4, (n) => n.kind === 'human').length === 1);
     }
     if (prey) {
@@ -138,12 +148,12 @@ function thinkWolf(w: Animal, sim: Sim) {
     goTo(w, sim.world, t.x, t.y);
     return;
   }
-  if (!w.task) wander(w, sim, 8);
+  if (!w.task && !followPack(w, sim)) wander(w, sim, 8);
 }
 
 export function actAnimal(a: Animal, sim: Sim, dt: number) {
   if (a.kind === 'wolf') {
-    a.hunger = Math.max(0, a.hunger - 1.3 * dt);
+    a.hunger = Math.max(0, a.hunger - BALANCE.dogs.hunger * dt);
     if (a.hunger <= 0) sim.hurt(a, 2 * dt, 'hunger');
     if (a.dead) return;
   }
@@ -163,7 +173,10 @@ export function actAnimal(a: Animal, sim: Sim, dt: number) {
       return;
     case 'wander':
       if (!t.arrived) {
-        if (walk(a, w, dt)) t.arrived = true;
+        if (walk(a, w, dt)) {
+          t.arrived = true;
+          if (t.scrap !== undefined) eatScrap(a, sim, t.scrap);
+        }
       } else {
         t.work -= dt;
         if (t.work <= 0) setTask(a, null);
@@ -195,7 +208,7 @@ export function actAnimal(a: Animal, sim: Sim, dt: number) {
       a.facing = prey.x > a.x ? 1 : -1;
       if (sim.time >= a.hitAt) {
         a.hitAt = sim.time + 1;
-        if (sim.hit(a, prey, 12)) {
+        if (sim.hit(a, prey, a.kind === 'dog' ? BALANCE.dogs.bite : 12)) {
           a.hunger = Math.min(100, a.hunger + (prey.kind === 'sheep' || prey.kind === 'cow' ? 50 : prey.kind === 'human' ? 60 : 25));
           setTask(a, null);
         }

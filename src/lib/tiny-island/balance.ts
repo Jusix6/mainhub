@@ -187,6 +187,40 @@ export const BALANCE = {
     minShare: 0.08,
     floor: 0.04,
   },
+  /** Update 5, phase E: a realm learns its next invention from neighbours (`spreadRange` tiles, same land) or trade partners: `spreadChance` a year per teacher, at most `spreadMax`. */
+  inventions: { spreadRange: 30, spreadChance: 0.05, spreadMax: 0.2 },
+  /**
+   * Update 5, phase D: wolves and dogs. Wolves lose `hunger` per second and have pups (`wolfPups` a think when fed), protected under `protectedBelow` on the map.
+   * Tameness: a meal at a scrap heap (`scrap`), fed by a kind or friendly person (`fed`, chance per think `feedChance`),
+   * a wolf whisperer close by multiplies all of it (`whisperer`); pups inherit the parents' tameness plus `pupBonus`.
+   * Far from people (`wildAfter` tiles) a wolf loses `wildLoss` tameness per think; under `wildMin` wild wolves a new pack may come (`packChance` a year).
+   * Tame from `calm` on: no fear of people, from `peaceful` on: no attacks on people or herds. At 100: a dog.
+   * Dogs per place: at most `perMembers` people per dog (at least `minDogs`); war dogs from the iron age, `warShare` of them.
+   */
+  dogs: {
+    hunger: 0.9,
+    wolfPups: 0.006,
+    protectedBelow: 6,
+    scrap: 3,
+    scrapRange: 14,
+    scrapFood: 35,
+    fed: 12,
+    feedChance: 0.06,
+    whisperer: 4,
+    pupBonus: 8,
+    wildAfter: 30,
+    wildLoss: 0.05,
+    wildMin: 3,
+    packChance: 0.35,
+    calm: 30,
+    peaceful: 50,
+    perMembers: 5,
+    minDogs: 2,
+    breed: 0.01,
+    warShare: 0.34,
+    bite: 7,
+    huntBonus: 2,
+  },
   pens: {
     /** A place keeps animals from this size on, one pen per 30 people, at most this many. */
     minPeople: 8,

@@ -4,6 +4,7 @@
  * times a second; the chronicle only when something new happened.
  * Clicking a name opens that person, clicking a chronicle entry jumps there.
  */
+import type { BannerStrings } from './banners';
 import { colorOf, realmIds, realmName, styleOf } from './realms';
 import { ageOf, stage, stat, STATS, type Human, type People, type StoryEntry, type Trait } from './agents';
 import type { Camera } from './camera';
@@ -47,6 +48,9 @@ export interface PanelStrings {
     realmUnion: string;
     secession: string;
     tradition: string;
+    firstDog: string;
+    firstDogTamed: string;
+    godTame: string;
     leader: string;
     split: string;
     ruin: string;
@@ -58,6 +62,8 @@ export interface PanelStrings {
     building: string;
     invention: string;
     inventionPeople: string;
+    inventionSpread: string;
+    firstThing: string;
     peaceTribute: string;
     feudPeace: string;
     feudTribute: string;
@@ -245,7 +251,11 @@ export interface PanelStrings {
   statsEmpty: string;
   jobs: Record<string, string>;
   buildings: Record<string, string>;
-  inventions: Record<string, { name: string; icon: string; does: string }>;
+  inventions: Record<string, { name: string; icon: string; does: string; first?: string; title: string }>;
+  /** Update 5, phase E: «Mira the Wheelmaker», banners, «First cart!», ship tips. */
+  inventorTitle: string;
+  banners: BannerStrings & { setting: string; modes: Record<string, string>; firstSign: string };
+  shipTips: Record<'trader' | 'traderEmpty' | 'traderHome' | 'attack' | 'warHome' | 'explorer' | 'settler' | 'home', string>;
   weapons: Record<string, string>;
   armor: string;
   tiers: Record<string, string>;
@@ -712,7 +722,7 @@ export class Panels {
     this.cam.clamp();
   }
 
-  private jump(entryId: number) {
+  jump(entryId: number) {
     const e = this.sim.chronicle.entries.find((x) => x.id === entryId);
     if (!e) return;
     this.cam.x = e.x * TILE;
@@ -822,6 +832,7 @@ export class Panels {
     this.setProfile(`
       <header class="ti-p__head">
         <h2 class="ti-p__name">${esc(h.name)}${h.surname ? ` <span class="ti-p__surname">${esc(h.surname)}</span>` : ''}</h2>
+        ${h.inventor && this.S.inventions[h.inventor] ? `<p class="ti-p__title">💡 ${esc(this.S.inventorTitle.replace('{n}', h.name).replace('{t}', this.S.inventions[h.inventor].title))}</p>` : ''}
         <button type="button" class="ti-p__close" data-p-close aria-label="×">×</button>
       </header>
       <p class="ti-p__meta"><span class="ti-p__dot" style="background:${colorOf(h.people).cloth}"></span>${esc(this.S.peoples[h.people])} · ${esc(sex)} · ${esc(this.S.age.replace('{n}', String(age)))}</p>
@@ -1537,6 +1548,10 @@ export class Panels {
               ? C.building.replace('{b}', this.S.buildings[e.w ?? ''] ?? e.w ?? '')
               : e.kind === 'invention'
                 ? (e.a.id ? C.invention : C.inventionPeople).replace('{i}', this.S.inventions[e.w ?? '']?.name ?? e.w ?? '')
+                : e.kind === 'inventionSpread'
+                  ? C.inventionSpread.replace('{i}', this.S.inventions[e.w ?? '']?.name ?? e.w ?? '')
+                  : e.kind === 'firstThing'
+                    ? C.firstThing.replace('{f}', this.S.inventions[e.w ?? '']?.first ?? e.w ?? '')
                 : e.kind === 'peace'
                   ? this.peaceText(e)
                   : e.kind === 'artwork'

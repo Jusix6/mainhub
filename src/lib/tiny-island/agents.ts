@@ -19,7 +19,7 @@ export const SKINS = ['#fdcbb0', '#fca790', '#e6904e', '#9e4539', '#6e2727'];
 export const HAIRS = ['#2e222f', '#4c3e24', '#cd683d', '#fbb954', '#2e222f', '#6e2727'];
 export const GREY_HAIR = '#c7dcd0';
 
-export type AnimalKind = 'sheep' | 'chicken' | 'wolf' | 'horse' | 'cow';
+export type AnimalKind = 'sheep' | 'chicken' | 'wolf' | 'horse' | 'cow' | 'dog';
 
 /**
  * Character traits, two per person born on the island (own characters may
@@ -176,7 +176,10 @@ export interface StoryEntry {
     | 'battle'
     | 'discovered'
     | 'colony'
-    | 'joinedPeople';
+    | 'joinedPeople'
+    | 'fedWolf'
+    | 'gotDog'
+    | 'dogDied';
   other?: string;
 }
 
@@ -238,6 +241,8 @@ export interface Task {
   slow?: boolean;
   /** Build task on a world wonder (phase H): its id. */
   wonder?: number;
+  /** A wolf on its way to the scrap heap of this place (Update 5, phase D). */
+  scrap?: number;
 }
 
 interface Base {
@@ -265,6 +270,8 @@ interface Base {
 
 export interface Human extends Base {
   kind: 'human';
+  /** Update 5, phase E: the invention they made, for their title («Mira the Wheelmaker»). */
+  inventor?: string;
   /** Update 5, phase C: wanderers only, since when they are on the road (game time). */
   roamSince?: number;
   /** Update 3, phase D: faith (a religion id), devotion 0…100, the religion they are the prophet of, next pilgrimage (game time). */
@@ -353,7 +360,19 @@ export interface Animal extends Base {
   hunger: number;
   /** Update 3: lives in a pen (the tile index of its middle, pens.ts). */
   pen?: number;
+  /** Update 5, phase D (dogs.ts): wolves live in packs (the id of the pack's first wolf) and grow tame 0…100 near people. */
+  pack?: number;
+  tame?: number;
+  /** Dogs: the place they belong to, their name, fur colour, job and the person they keep close to. */
+  village?: number;
+  name?: string;
+  fur?: number;
+  role?: DogRole;
+  master?: number;
 }
+
+/** What a dog does for its place (Update 5, phase D). */
+export type DogRole = 'herd' | 'hunt' | 'pet' | 'war';
 
 export type Agent = Human | Animal;
 
@@ -408,11 +427,11 @@ export interface Puff {
 
 export const FOOD_VALUE = 34;
 
-export const SPEED: Record<Agent['kind'], number> = { human: 1.5, sheep: 1, chicken: 1.2, wolf: 2.1, horse: 1.9, cow: 0.8 };
+export const SPEED: Record<Agent['kind'], number> = { human: 1.5, sheep: 1, chicken: 1.2, wolf: 2.1, horse: 1.9, cow: 0.8, dog: 1.9 };
 
-export const MAX_HP: Record<Agent['kind'], number> = { human: 100, sheep: 22, chicken: 9, wolf: 40, horse: 50, cow: 45 };
+export const MAX_HP: Record<Agent['kind'], number> = { human: 100, sheep: 22, chicken: 9, wolf: 40, horse: 50, cow: 45, dog: 30 };
 /** Typical life in years, a little randomness on top. */
-const LIFE: Record<Agent['kind'], [number, number]> = { human: [70, 22], sheep: [12, 4], chicken: [8, 3], wolf: [14, 4], horse: [20, 5], cow: [16, 4] };
+const LIFE: Record<Agent['kind'], [number, number]> = { human: [70, 22], sheep: [12, 4], chicken: [8, 3], wolf: [10, 5], horse: [20, 5], cow: [16, 4], dog: [11, 5] };
 
 export const YEAR = 30;
 
