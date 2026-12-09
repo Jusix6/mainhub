@@ -832,9 +832,9 @@ export class Panels {
     this.setProfile(`
       <header class="ti-p__head">
         <h2 class="ti-p__name">${esc(h.name)}${h.surname ? ` <span class="ti-p__surname">${esc(h.surname)}</span>` : ''}</h2>
-        ${h.inventor && this.S.inventions[h.inventor] ? `<p class="ti-p__title">💡 ${esc(this.S.inventorTitle.replace('{n}', h.name).replace('{t}', this.S.inventions[h.inventor].title))}</p>` : ''}
         <button type="button" class="ti-p__close" data-p-close aria-label="×">×</button>
       </header>
+      ${h.inventor && this.S.inventions[h.inventor] ? `<p class="ti-p__title">💡 ${esc(this.S.inventorTitle.replace('{n}', h.name).replace('{t}', this.S.inventions[h.inventor].title))}</p>` : ''}
       <p class="ti-p__meta"><span class="ti-p__dot" style="background:${colorOf(h.people).cloth}"></span>${esc(this.S.peoples[h.people])} · ${esc(sex)} · ${esc(this.S.age.replace('{n}', String(age)))}</p>
       ${realm ? `<p class="ti-p__royal">👑 ${esc(K.kingOf.replace('{r}', h.female ? K.queen : K.king).replace('{p}', this.S.peoples[realm.people]))} · ${esc(K.house.replace('{d}', realm.dynasty))}</p>` : ''}
       ${h.custom ? `<p class="ti-p__own">✦ ${esc(P.yours)}</p>` : ''}

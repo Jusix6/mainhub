@@ -105,8 +105,8 @@ function thinkPrey(a: Animal, sim: Sim) {
 
 function thinkWolf(w: Animal, sim: Sim) {
   const people = sim.near(w.x, w.y, 5, (o) => o.kind === 'human');
-  // Tame wolves (Update 5, phase D) no longer run from people
-  if (people.length >= 3 && !calmWolf(w)) {
+  // Tame wolves (Update 5, phase D) no longer run from people, nor do hungry ones on their way to a scrap heap
+  if (people.length >= 3 && !calmWolf(w) && !(w.task?.scrap !== undefined && w.hunger < BALANCE.dogs.starving)) {
     if (w.task?.kind !== 'flee') {
       const cx = people.reduce((s, p) => s + p.x, 0) / people.length;
       const cy = people.reduce((s, p) => s + p.y, 0) / people.length;

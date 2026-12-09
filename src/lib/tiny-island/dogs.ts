@@ -54,13 +54,13 @@ export const wolvesProtected = (sim: Sim) => sim.count('wolf') < D.protectedBelo
 const placeById = (sim: Sim, id: number | undefined) => (id === undefined ? undefined : sim.villages.find((v) => v.id === id && !v.ruin && !v.merged));
 
 /** A pack of wolves around a random spot (a new island). */
-export function placePack(sim: Sim, spots: { x: number; y: number }[], n: number, rand: () => number) {
+export function placePack(sim: Sim, spots: { x: number; y: number }[], n: number, rand: () => number, maxAge = 6) {
   if (!spots.length) return;
   const at = spots[Math.floor(rand() * spots.length)];
   let pack: number | undefined;
   for (let k = 0; k < n; k++) {
     const s = sim.freeNear(at.x, at.y, 3, rand) ?? at;
-    const w = sim.addAnimal('wolf', s.x, s.y, 1 + rand() * 5);
+    const w = sim.addAnimal('wolf', s.x, s.y, 1 + rand() * (maxAge - 1));
     pack ??= w.id;
     w.pack = pack;
   }
@@ -114,9 +114,10 @@ export function tameWolf(w: Animal, sim: Sim): boolean {
   return false;
 }
 
+/** The scrap heap close by; a starving wolf goes much further for it (that is how packs from the deep forest find people). */
 function nearestHeap(sim: Sim, w: Animal): Village | undefined {
   let best: Village | undefined;
-  let bestD: number = D.scrapRange;
+  let bestD: number = w.hunger < D.starving ? D.starvingRange : D.scrapRange;
   for (const v of sim.villages) {
     if (!v.dump || v.ruin || v.merged || v.food < 1) continue;
     const d = Math.hypot(v.dump.x - w.x, v.dump.y - w.y);
@@ -131,7 +132,7 @@ function nearestHeap(sim: Sim, w: Animal): Village | undefined {
 /** Arrived at the scrap heap (animals.ts, end of the walk). */
 export function eatScrap(w: Animal, sim: Sim, villageId: number) {
   const v = placeById(sim, villageId);
-  if (!v?.dump || Math.hypot(v.dump.x + 0.5 - w.x, v.dump.y + 0.5 - w.y) > 2) return;
+  if (!v?.dump || Math.hypot(v.dump.x + 0.5 - w.x, v.dump.y + 0.5 - w.y) > 3) return;
   w.hunger = Math.min(100, w.hunger + D.scrapFood);
   gain(sim, w, D.scrap);
 }
@@ -332,8 +333,10 @@ function wildPack(sim: Sim) {
   const wild = sim.animals.filter((a) => a.kind === 'wolf' && !a.dead && tameOf(a) < D.calm).length;
   if (wild >= D.wildMin || sim.count('wolf') >= CAPS.wolf - 3 || sim.rand() > D.packChance) return;
   const w = sim.world;
+  // In the forest at the edge of what people know: far enough to stay wild, close enough to smell the scrap heaps
   let best: { x: number; y: number } | null = null;
   let bestD: number = D.wildAfter;
+  let edge: { x: number; y: number; off: number } | null = null;
   for (let k = 0; k < 300; k++) {
     const x = Math.floor(sim.rand() * w.w);
     const y = Math.floor(sim.rand() * w.h);
@@ -342,12 +345,17 @@ function wildPack(sim: Sim) {
     if (!sim.nearest(x + 0.5, y + 0.5, 40, (o) => (o.kind === 'sheep' || o.kind === 'chicken') && (o as Animal).pen === undefined && w.sameLand(x, y, o.x, o.y))) continue;
     let d = Infinity;
     for (const v of sim.villages) if (!v.ruin && !v.merged) d = Math.min(d, Math.hypot(v.x - x, v.y - y));
+    // The closest to the middle of that band wins, else the farthest spot
+    const off = Math.abs(d - (D.wildAfter + D.starvingRange) / 2);
+    if (d > D.wildAfter && (!edge || off < edge.off)) edge = { x, y, off };
     if (d > bestD) {
       best = { x, y };
       bestD = d;
     }
   }
-  if (best) placePack(sim, [best], 3 + Math.floor(sim.rand() * 3), sim.rand);
+  if (edge) best = { x: edge.x, y: edge.y };
+  // A young pack, so it has years left to find its way to people
+  if (best) placePack(sim, [best], 3 + Math.floor(sim.rand() * 3), sim.rand, D.wildPackAge);
 }
 
 /** Once a second: every few seconds the places lay out their scrap heap and hand out jobs to their dogs. */

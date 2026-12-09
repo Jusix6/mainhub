@@ -203,6 +203,10 @@ export const BALANCE = {
     protectedBelow: 6,
     scrap: 3,
     scrapRange: 14,
+    /** Below this hunger a wolf looks for a scrap heap up to `starvingRange` tiles away; wild packs arrive at most `wildPackAge` years old. */
+    starving: 50,
+    starvingRange: 45,
+    wildPackAge: 3.5,
     scrapFood: 35,
     fed: 12,
     feedChance: 0.06,
