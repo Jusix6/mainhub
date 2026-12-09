@@ -5,11 +5,12 @@
  * or the whole book to save. The text comes from pieces in ui.ts with the
  * real names, places and numbers of the chapter (book.ts keeps them).
  */
-import { colorOf, REALM_COLORS } from './realms';
+import { colorOf, REALM_COLORS, realmTag } from './realms';
 import { type People } from './agents';
 import { current, heroOf, mapOf, topEvent, unpackMap, type WorldBook, type BookEvent, type BookPerson, type Chapter } from './book';
 import type { CastRole } from './narrator';
 import { roman } from './panels';
+import { jpegOf, picturesToPdf } from './pdf';
 import { paintPreview } from './render';
 import type { Sim } from './sim';
 
@@ -28,6 +29,9 @@ export interface BookStrings {
   back: string;
   save: string;
   saveAll: string;
+  /** Tooltip of the PDF button and the line on its title page. */
+  saveAllTitle: string;
+  pdfCount: string;
   born: string;
   died: string;
   ruled: string;
@@ -89,6 +93,11 @@ function list(items: string[], and: string) {
 export function plain(html: string) {
   return html
     .replace(/<[^>]*>/g, '')
+    // Numbers first (the chronicle writes ' and & as &#39; and &#38;), &amp; last
+    .replace(/&#(\d+);/g, (_, n: string) => String.fromCharCode(Number(n)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, n: string) => String.fromCharCode(parseInt(n, 16)))
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&nbsp;/g, ' ')
     .replace(/&quot;/g, '"')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
@@ -183,7 +192,7 @@ export function summary(sim: Sim, ch: Chapter, S: BookStrings, peoples: Record<s
       S.rulersLine.replace(
         '{list}',
         list(
-          ch.rulers.slice(0, 4).map((r) => `<b>${esc(r.name)}</b> (${esc(peoples[r.people] ?? r.people)})`),
+          ch.rulers.slice(0, 4).map((r) => `<b>${esc(r.name)}</b> (${realmTag(r.people, peoples[r.people] ?? r.people)})`),
           S.and,
         ),
       ),
@@ -328,7 +337,7 @@ export class BookView {
       this.key = '';
       this.render();
     } else if (t.closest('[data-book-save]')) this.savePage();
-    else if (t.closest('[data-book-save-all]')) this.saveBook();
+    else if (t.closest('[data-book-save-all]')) void this.saveBook(t.closest<HTMLButtonElement>('[data-book-save-all]'));
     else {
       const page = t.closest<HTMLElement>('[data-book-page]');
       if (page) return this.go(Number(page.dataset.bookPage));
@@ -366,7 +375,7 @@ export class BookView {
         <span class="ti__book-gap"></span>
         <button type="button" class="ti__btn" data-book-persons aria-pressed="${this.mode === 'persons'}">${this.mode === 'persons' ? `📖 ${esc(S.back)}` : `👥 ${esc(S.persons)}`}</button>
         <button type="button" class="ti__btn" data-book-save title="${esc(S.save)}">🖼️ ${esc(S.save)}</button>
-        <button type="button" class="ti__btn" data-book-save-all title="${esc(S.saveAll)}">📚 ${esc(S.saveAll)}</button>
+        <button type="button" class="ti__btn" data-book-save-all title="${esc(S.saveAllTitle)}">📚 ${esc(S.saveAll)}</button>
       </div>`;
     this.box.innerHTML = nav + (this.mode === 'persons' ? this.persons(book) : this.pageHtml(sim, ch));
     if (this.mode === 'pages') this.paint(sim, ch);
@@ -385,10 +394,10 @@ export class BookView {
       : `<dl class="ti__book-facts">
         <dt>${esc(S.born)}</dt><dd>${esc(ch.births === 1 ? S.bornOne : S.bornCount.replace('{n}', String(ch.births)))}</dd>
         <dt>${esc(S.died)}</dt><dd>${esc(S.diedCount.replace('{n}', String(ch.deaths)))}${ch.dead.length ? `: ${ch.dead.map((d) => person(d)).join(', ')}` : ''}</dd>
-        <dt>${esc(S.ruled)}</dt><dd>${ch.rulers.length ? ch.rulers.map((r) => `${person(r)} <small>(${esc(this.peoples[r.people] ?? '')})</small>`).join(', ') : esc(S.nobody)}</dd>
+        <dt>${esc(S.ruled)}</dt><dd>${ch.rulers.length ? ch.rulers.map((r) => `${person(r)} <small>${realmTag(r.people, this.peoples[r.people] ?? '')}</small>`).join(', ') : esc(S.nobody)}</dd>
       </dl>`;
     const portrait = hero?.looks
-      ? `<figure class="ti__book-portrait"><canvas width="96" height="128" data-book-portrait></canvas><figcaption>${ICON[hero.role]} ${person(hero)}<br /><small>${esc(S.roles[hero.role])} · ${esc(this.peoples[hero.people] ?? '')}</small></figcaption></figure>`
+      ? `<figure class="ti__book-portrait"><canvas width="96" height="128" data-book-portrait></canvas><figcaption>${ICON[hero.role]} ${person(hero)}<br /><small>${esc(S.roles[hero.role])} · ${realmTag(hero.people, this.peoples[hero.people] ?? '')}</small></figcaption></figure>`
       : `<figure class="ti__book-portrait is-empty"><figcaption><small>${esc(S.noHero)}</small></figcaption></figure>`;
     return `<article class="ti__book-page${ch.epilogue ? ' is-epilogue' : ''}">
         <div class="ti__book-left">
@@ -430,7 +439,7 @@ export class BookView {
         });
         return `<li class="${p.died !== undefined ? 'is-gone' : ''}"><span class="ti__book-role">${ICON[p.role]} ${esc(S.roles[p.role])}</span>
           <button type="button" class="ti__book-name" data-book-person="${p.id}">${p.died !== undefined ? '† ' : ''}${esc(p.name)}</button>
-          <small>${esc(this.peoples[p.people] ?? '')} · ${esc(life)}</small>
+          <small>${realmTag(p.people, this.peoples[p.people] ?? '')} · ${esc(life)}</small>
           <span class="ti__book-chs">${chapters.join(' ')}</span></li>`;
       })
       .join('');
@@ -439,15 +448,16 @@ export class BookView {
 
   /* ---- pictures ------------------------------------------------------------------------ */
 
-  /** One page as a picture (1000 × 640). */
-  private drawPage(sim: Sim, ch: Chapter): HTMLCanvasElement {
+  /** One page as a picture (1000 × 640, times `scale`). */
+  private drawPage(sim: Sim, ch: Chapter, scale = 1): HTMLCanvasElement {
     const S = this.S;
     const W = 1000;
     const H = 640;
     const c = document.createElement('canvas');
-    c.width = W;
-    c.height = H;
+    c.width = W * scale;
+    c.height = H * scale;
     const g = c.getContext('2d')!;
+    g.scale(scale, scale);
     g.imageSmoothingEnabled = false;
     parchment(g, W, H);
     const pixel = "'Pixelify Sans Variable', system-ui, sans-serif";
@@ -509,27 +519,55 @@ export class BookView {
     download(this.drawPage(sim, ch), `${slug(bookTitle(sim, this.S))}-${ch.epilogue ? 'epilogue' : `chapter-${ch.n}`}.png`);
   }
 
-  /** The whole book: a title page, then every page below the other (the newest 40). */
-  private saveBook() {
+  /** The whole book as a PDF: a title page, then one page per chapter, to scroll or print. */
+  private async saveBook(button?: HTMLButtonElement | null) {
     const sim = this.sim();
-    const pages = sim.book.chapters.slice(-40).map((ch) => this.drawPage(sim, ch));
-    const W = 1000;
-    const cover = 260;
-    const c = document.createElement('canvas');
-    c.width = W;
-    c.height = cover + pages.length * 640;
-    const g = c.getContext('2d')!;
-    parchment(g, W, cover);
-    g.fillStyle = '#3b2a1a';
-    g.textAlign = 'center';
-    g.font = "44px 'Pixelify Sans Variable', system-ui, sans-serif";
-    g.fillText(bookTitle(sim, this.S), W / 2, 110);
-    g.font = "italic 18px 'Iowan Old Style', 'Palatino Linotype', Georgia, serif";
-    g.fillStyle = '#7a6249';
-    if (sim.saga) wrap(g, sim.saga.myth, W / 2, 160, 760, 26);
-    g.textAlign = 'left';
-    pages.forEach((p, k) => g.drawImage(p, 0, cover + k * 640));
-    download(c, `${slug(bookTitle(sim, this.S))}.png`);
+    const S = this.S;
+    if (button) {
+      button.disabled = true;
+      button.setAttribute('aria-busy', 'true');
+    }
+    try {
+      const scale = 1.5;
+      const W = 1000;
+      const H = 640;
+      const cover = document.createElement('canvas');
+      cover.width = W * scale;
+      cover.height = H * scale;
+      const g = cover.getContext('2d')!;
+      g.scale(scale, scale);
+      parchment(g, W, H);
+      g.fillStyle = '#7a6249';
+      g.textAlign = 'center';
+      g.font = "16px 'Pixelify Sans Variable', system-ui, sans-serif";
+      g.fillText(S.button.toUpperCase(), W / 2, 170);
+      g.fillStyle = '#3b2a1a';
+      g.font = "48px 'Pixelify Sans Variable', system-ui, sans-serif";
+      wrap(g, bookTitle(sim, S), W / 2, 240, 820, 56);
+      g.font = "italic 20px 'Iowan Old Style', 'Palatino Linotype', Georgia, serif";
+      g.fillStyle = '#7a6249';
+      if (sim.saga) wrap(g, sim.saga.myth, W / 2, 330, 720, 30);
+      g.font = "16px 'Pixelify Sans Variable', system-ui, sans-serif";
+      g.fillText(S.pdfCount.replace('{n}', String(sim.book.chapters.length)).replace('{y}', String(sim.year)), W / 2, 560);
+      g.textAlign = 'left';
+      const pages = [await jpegOf(cover)];
+      for (const ch of sim.book.chapters.slice(-200)) {
+        pages.push(await jpegOf(this.drawPage(sim, ch, scale)));
+        // Let the page breathe between chapters
+        await new Promise((r) => window.setTimeout(r, 0));
+      }
+      const blob = picturesToPdf(pages, bookTitle(sim, S));
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `${slug(bookTitle(sim, S))}.pdf`;
+      a.click();
+      window.setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    } finally {
+      if (button) {
+        button.disabled = false;
+        button.removeAttribute('aria-busy');
+      }
+    }
   }
 }
 

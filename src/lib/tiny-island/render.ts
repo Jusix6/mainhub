@@ -32,7 +32,7 @@ import { livingRadius } from './roads';
 import { SYMBOL_ICON } from './religion';
 import { BALANCE } from './balance';
 import type { House, Village } from './villages';
-import type { Building } from './town';
+import { HALF_SIZE, type Building } from './town';
 import { buildingColors, CAPITAL_HALL, houseArt, materials, PALACE, ruinArt, SMITHY, TAVERN, TEMPLE, TOWNHALL } from './house-art';
 import { DECO, DECO_COLORS, decoOf, FIELD_COLORS, FOUNTAIN, HAY, SCARECROW, SQUARE_TREE } from './town-deco';
 import { Effects } from './effects';
@@ -72,6 +72,9 @@ const DOG_COLORS = FURS.map((c) => ({ f: c.f, t: c.f, d: c.d, k: '#2e222f' }));
 /** The scrap heap at the edge of a place: earth, bones and leftovers. */
 const HEAP = ['..wb..', '.bwbb.', 'bbgbwb'];
 const HEAP_COLORS = { b: '#966c6c', w: '#ffffff', g: '#676633' };
+/** Buildings that stand outside a city wall: pens, mills and the ones by the water. */
+const OUTSIDE_WALL = new Set<string>(['wall', 'pen', 'windmill', 'harbor', 'lighthouse', 'castle']);
+
 /** Horses (phase F): wild on the grass, or carrying a rider. */
 const HORSE = ['......h.', '.....hhk', 'mhhhhhh.', '.hhhhhh.', '.h.h.h.h', '.d.d.d.d'];
 const HORSE_RUN = ['......h.', '.....hhk', 'mhhhhhh.', '.hhhhhh.', 'h..hh..h', 'd..dd..d'];
@@ -448,6 +451,10 @@ export class Renderer {
   faithView = false;
   /** Update 3, phase B: how the land is shown (key G): tinted with borders, stronger, or not at all. */
   borders: 'normal' | 'strong' | 'off' = 'normal';
+  /** Tiles a city wall must not cover, per place (see wallBusy). */
+  private busyCache = new Map<number, { key: string; set: Set<number> }>();
+  /** Where the blocks and towers of each city wall stand (i < 0: towers). */
+  private wallCache = new Map<number, { key: string; list: { i: number; x: number; y: number }[] }>();
   /** The tint of the land, one pixel per tile, and the borders, stones and hatching, rebuilt when land changes hands. */
   private readonly landCanvas: HTMLCanvasElement;
   private landKey = '';
@@ -1491,6 +1498,24 @@ export class Renderer {
    * known a castle wall with battlements and gatehouses. Damage (0…1) knocks
    * out pieces; only on land.
    */
+  /** Tiles with something built on them (houses also cover the tile above, they are drawn tall), cached per place. */
+  private wallBusy(sim: Sim, v: Village): Set<number> {
+    const key = `${v.houses.length}|${v.buildings.length}|${v.houses.reduce((n, h) => n + h.level, 0)}|${Math.floor(sim.time / 5)}`;
+    const hit = this.busyCache.get(v.id);
+    if (hit && hit.key === key) return hit.set;
+    const w = sim.world;
+    const set = new Set<number>();
+    const mark = (x: number, y: number, r: number, up = 0) => {
+      for (let dy = -r - up; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (w.inside(x + dx, y + dy)) set.add((y + dy) * w.w + x + dx);
+    };
+    for (const h of v.houses) mark(h.x, h.y, 0, 1);
+    for (const b of v.buildings) if (b.kind !== 'wall') mark(b.x, b.y, HALF_SIZE[b.kind] ?? 0, 1);
+    if (v.site) mark(v.site.x, v.site.y, v.site.kind ? (HALF_SIZE[v.site.kind] ?? 0) : 0, 1);
+    for (const p of v.plots ?? []) for (let dy = 0; dy < 3; dy++) for (let dx = 0; dx < 4; dx++) set.add((p.y + dy) * w.w + p.x + dx);
+    this.busyCache.set(v.id, { key, set });
+    return set;
+  }
+
   private wall(sim: Sim, v: Village, cx: number, cy: number, damage = 0) {
     const ctx = this.ctx;
     const r = (livingRadius(v) + 1) * TILE;
@@ -1511,20 +1536,70 @@ export class Renderer {
     const others = sim.villages
       .filter((u) => u !== v && !u.merged && !u.ruin && Math.hypot(u.x - v.x, u.y - v.y) * TILE < r + (livingRadius(u) + 2) * TILE)
       .map((u) => ({ x: u.x * TILE + 4, y: u.y * TILE + 4, r: (livingRadius(u) + 1.5) * TILE }));
+    // Nothing under the wall: no house, building, pen, field or road (a road through it is a gate)
+    const busy = this.wallBusy(sim, v);
+    const clear = (x: number, y: number) => {
+      const tx = Math.floor(x / TILE);
+      const ty = Math.floor(y / TILE);
+      const i = ty * w.w + tx;
+      return !busy.has(i) && w.get(tx, ty) !== T.FIELD && !w.road[i];
+    };
     const land = (x: number, y: number) => {
       // The whole block (and a mountain drawn up from the tile below) must be clear
       if (!free(x - 3, y - 4) || !free(x + 3, y - 4) || !free(x - 3, y + 3) || !free(x + 3, y + 3)) return false;
+      if (!clear(x - 3, y - 4) || !clear(x + 3, y - 4) || !clear(x - 3, y + 3) || !clear(x + 3, y + 3)) return false;
       if (w.get(Math.floor(x / TILE), Math.floor(y / TILE) + 1) === T.MOUNTAIN) return false;
       return !others.some((o) => Math.hypot(x - o.x, y - o.y) < o.r);
     };
-    const n = Math.round((2 * Math.PI * r) / (style === 'palisade' ? 3 : 4));
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2;
-      const gate = Math.abs(((a + Math.PI / 4) % (Math.PI / 2)) - Math.PI / 4) < 0.1;
-      if (gate || ((i * 37) % 100) / 100 < damage) continue;
-      const x = Math.round(cx + Math.cos(a) * r);
-      const y = Math.round(cy + Math.sin(a) * r);
-      if (!land(x, y)) continue;
+    // Where something is in the way the wall steps a little out or in (Update 6), else it leaves a gap
+    // …and it runs just outside the outermost house in every direction, so the whole town is inside
+    const inner: { a: number; d: number }[] = [];
+    for (const h of v.houses) inner.push({ a: Math.atan2((h.y + 0.5) * TILE - cy, (h.x + 0.5) * TILE - cx), d: Math.hypot((h.x + 0.5) * TILE - cx, (h.y + 0.5) * TILE - cy) });
+    for (const b of v.buildings)
+      if (!OUTSIDE_WALL.has(b.kind)) inner.push({ a: Math.atan2((b.y + 0.5) * TILE - cy, (b.x + 0.5) * TILE - cx), d: Math.hypot((b.x + 0.5) * TILE - cx, (b.y + 0.5) * TILE - cy) + (HALF_SIZE[b.kind] ?? 0) * TILE });
+    const SLOTS = 48;
+    const reach = new Array<number>(SLOTS).fill(r);
+    for (const o of inner) {
+      const k = (Math.round((o.a / (Math.PI * 2)) * SLOTS) + SLOTS) % SLOTS;
+      for (const dk of [-1, 0, 1]) {
+        const j = (k + dk + SLOTS) % SLOTS;
+        reach[j] = Math.max(reach[j], Math.min(o.d + 1.5 * TILE, r + 8 * TILE));
+      }
+    }
+    const radius = (a: number) => {
+      const f = (((a / (Math.PI * 2)) * SLOTS) % SLOTS + SLOTS) % SLOTS;
+      const k = Math.floor(f);
+      return reach[k] + (reach[(k + 1) % SLOTS] - reach[k]) * (f - k);
+    };
+    const STEPS = [0, 0.5, -0.5, 1, 1.5, -1, 2, 2.5, 3];
+    const at = (a: number) => {
+      const ra = radius(a);
+      for (const st of STEPS) {
+        const x = Math.round(cx + Math.cos(a) * (ra + st * TILE));
+        const y = Math.round(cy + Math.sin(a) * (ra + st * TILE));
+        if (land(x, y)) return { x, y };
+      }
+      return null;
+    };
+    const n = Math.round((2 * Math.PI * (reach.reduce((x, y) => x + y, 0) / SLOTS)) / (style === 'palisade' ? 3 : 4));
+    const key = `${this.busyCache.get(v.id)?.key}|${r}|${style}`;
+    let pts = this.wallCache.get(v.id);
+    if (!pts || pts.key !== key) {
+      pts = { key, list: [] };
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2;
+        if (Math.abs(((a + Math.PI / 4) % (Math.PI / 2)) - Math.PI / 4) < 0.1) continue;
+        const p = at(a);
+        if (p) pts.list.push({ i, x: p.x, y: p.y });
+      }
+      for (let k = 0; k < 4; k++) {
+        const p = at(Math.PI / 4 + (k * Math.PI) / 2);
+        if (p) pts.list.push({ i: -1 - k, x: p.x, y: p.y });
+      }
+      this.wallCache.set(v.id, pts);
+    }
+    for (const { i, x, y } of pts.list) {
+      if (i < 0 || ((i * 37) % 100) / 100 < damage) continue;
       if (style === 'palisade') {
         ctx.fillStyle = '#6e2727';
         ctx.fillRect(x - 1, y - 4, 2, 5);
@@ -1546,11 +1621,8 @@ export class Renderer {
     }
     if (style === 'palisade') return;
     // Four towers between the gates
-    for (let k = 0; k < 4; k++) {
-      const a = Math.PI / 4 + (k * Math.PI) / 2;
-      const x = Math.round(cx + Math.cos(a) * r);
-      const y = Math.round(cy + Math.sin(a) * r);
-      if (!land(x, y)) continue;
+    for (const { i, x, y } of pts.list) {
+      if (i >= 0) continue;
       ctx.fillStyle = '#9babb2';
       ctx.fillRect(x - 3, y - 7, 6, 9);
       ctx.fillStyle = '#c7dcd0';
@@ -1564,9 +1636,9 @@ export class Renderer {
     for (let k = 0; k < 4; k++) {
       const a = (k * Math.PI) / 2;
       for (const side of [-0.13, 0.13]) {
-        const x = Math.round(cx + Math.cos(a + side) * r);
-        const y = Math.round(cy + Math.sin(a + side) * r);
-        if (!land(x, y)) continue;
+        const p = at(a + side);
+        if (!p) continue;
+        const { x, y } = p;
         ctx.fillStyle = '#9babb2';
         ctx.fillRect(x - 2, y - 8, 4, 10);
         ctx.fillStyle = '#c7dcd0';
@@ -1718,7 +1790,10 @@ export class Renderer {
       const known = v.ruin ? undefined : sim.tech.get(v.people)?.known;
       const newest = known?.length ? this.inventionIcons[known[known.length - 1]] : undefined;
       const mark = `${faith ? ` ${SYMBOL_ICON[faith.symbol]}` : ''}${stars}${newest ? ` ${newest}` : ''}`;
-      const text = v.ruin ? `${v.name} · ${ruinsLabel}` : tier === 'village' ? `${name}${mark}` : `${name} · ${this.tierLabels[tier] ?? tier}${mark}`;
+      // Update 6: a place at war shows crossed swords and a red frame
+      const war = !v.ruin && atWar(sim, { people: v.people, village: v.id });
+      const base = v.ruin ? `${v.name} · ${ruinsLabel}` : tier === 'village' ? `${name}${mark}` : `${name} · ${this.tierLabels[tier] ?? tier}${mark}`;
+      const text = war ? `⚔ ${base}` : base;
       // A little wooden sign with a parchment plate and a dot in the colour of the people
       ctx.font = `600 ${Math.round((tier === 'city' ? 14 : tier === 'town' ? 13 : 12) * dpr)}px "Pixelify Sans Variable", system-ui, sans-serif`;
       const dot = 9 * dpr;
@@ -1730,15 +1805,17 @@ export class Renderer {
       ctx.globalAlpha = v.ruin ? 0.65 : 1;
       ctx.fillStyle = 'rgba(46, 34, 47, 0.45)';
       ctx.fillRect(x0 + 2 * dpr, y0 + 2 * dpr, w, h);
-      ctx.fillStyle = '#4c3e24';
+      const realm = colorOf(v.people);
+      ctx.fillStyle = war ? '#b33831' : '#4c3e24';
       ctx.fillRect(x0, y0, w, h);
       ctx.fillStyle = selected ? '#f9c22b' : v.ruin ? '#c7dcd0' : '#fdcbb0';
       ctx.fillRect(x0 + 2 * dpr, y0 + 2 * dpr, w - 4 * dpr, h - 4 * dpr);
-      ctx.fillStyle = 'rgba(158, 69, 57, 0.25)';
-      ctx.fillRect(x0 + 2 * dpr, y0 + h - 4 * dpr, w - 4 * dpr, 2 * dpr);
+      // The bottom edge of the plate in the realm's colour
+      ctx.fillStyle = v.ruin ? 'rgba(158, 69, 57, 0.25)' : realm.cloth;
+      ctx.fillRect(x0 + 2 * dpr, y0 + h - 5 * dpr, w - 4 * dpr, 3 * dpr);
       ctx.fillStyle = '#4c3e24';
       ctx.fillRect(x0 + 6 * dpr - dpr, sy - dot / 2 + 1.5 * dpr - dpr, dot - 3 * dpr + 2 * dpr, dot - 3 * dpr + 2 * dpr);
-      ctx.fillStyle = v.ruin ? '#9babb2' : colorOf(v.people).cloth;
+      ctx.fillStyle = v.ruin ? '#9babb2' : realm.cloth;
       ctx.fillRect(x0 + 6 * dpr, sy - dot / 2 + 1.5 * dpr, dot - 3 * dpr, dot - 3 * dpr);
       ctx.fillStyle = '#313638';
       ctx.fillText(text, sx + dot / 2 + 1 * dpr, sy + dpr);

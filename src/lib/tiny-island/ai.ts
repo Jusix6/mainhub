@@ -1094,7 +1094,10 @@ export function actHuman(h: Human, sim: Sim, dt: number) {
         return;
       }
       if (!task.arrived) {
-        if (walk(h, w, dt, speed * (task.slow ? 0.85 : 1))) task.arrived = true;
+        // Update 6: a mounted army (riders, knights) marches faster
+        const army = task.slow && h.slot ? sim.armies.find((a) => a.id === h.slot!.army) : undefined;
+        const ride = 1 + BALANCE.cavalry.speed * (army?.mounted ?? 0);
+        if (walk(h, w, dt, speed * (task.slow ? 0.85 * ride : 1))) task.arrived = true;
         return;
       }
       h.moving = false;

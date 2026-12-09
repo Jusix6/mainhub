@@ -4,7 +4,7 @@
  * what is going on (animals in a pen, books in a library, the last trade of a
  * market …). Building sites and world wonders too.
  */
-import { colorOf, styleOf } from './realms';
+import { colorOf, realmTag, styleOf } from './realms';
 import { stage, type Human, type People } from './agents';
 import type { Sim } from './sim';
 import { HALF_SIZE, type Building, type BuildingKind } from './town';
@@ -120,7 +120,7 @@ export function buildingHtml(c: BuildingCtx, ref: BuildingRef): string | null {
     return (
       head(c.wonderName(w), w.people) +
       line('🏛️', esc(S.wonder)) +
-      (done ? line('📜', esc(S.builtBy.replace('{p}', c.peoples[w.people]).replace('{y}', String(w.finished)))) : line('🏗️', esc(S.building.replace('{n}', String(Math.floor(progressOf(w) * 100))))))
+      (done ? line('📜', esc(S.builtBy.replace('{y}', String(w.finished))).replace('{p}', realmTag(w.people))) : line('🏗️', esc(S.building.replace('{n}', String(Math.floor(progressOf(w) * 100))))))
     );
   }
   if (!v) return null;

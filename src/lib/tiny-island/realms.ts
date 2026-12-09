@@ -125,6 +125,33 @@ export function colorOf(p: People | undefined): { cloth: string; dark: string } 
   return REALM_COLORS[r ? r.color : (OLD[p]?.color ?? 0)] ?? REALM_COLORS[0];
 }
 
+/** Relative brightness of a #rrggbb colour (WCAG). */
+function luminance(hex: string) {
+  const c = [1, 3, 5].map((i) => {
+    const v = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+}
+
+/** Text on a realm's colour: white or dark brown, whichever reads better. */
+export function inkOn(hex: string) {
+  const l = luminance(hex);
+  return (1.05) / (l + 0.05) >= (l + 0.05) / (luminance('#2b1d12') + 0.05) ? '#ffffff' : '#2b1d12';
+}
+
+const escHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+/**
+ * A realm's name in its colours (Update 6): the same little chip in every
+ * window, the chronicle and the realm bar. `extra` comes before the name
+ * (an icon, already HTML).
+ */
+export function realmTag(p: People | undefined, name = realmName(p), extra = ''): string {
+  const c = colorOf(p);
+  return `<span class="ti-realm${isRealm(p) ? '' : ' is-wanderer'}" style="--rc:${c.cloth};--rd:${c.dark};--ri:${inkOn(c.cloth)}">${extra}${escHtml(name)}</span>`;
+}
+
 /** The index of a realm's colour (for compact maps). */
 export function colorIndex(p: People): number {
   return table.get(p)?.color ?? OLD[p]?.color ?? 0;

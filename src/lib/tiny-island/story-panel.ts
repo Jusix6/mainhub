@@ -7,6 +7,7 @@
 import { ageOf, YEAR } from './agents';
 import { TARGET, type CastRole } from './narrator';
 import { roman } from './panels';
+import { realmTag } from './realms';
 import type { Sim } from './sim';
 
 export interface StoryStrings {
@@ -81,7 +82,7 @@ export function storyPanel(sim: Sim, S: StoryStrings, peoples: Record<string, st
           const life = alive ? S.age.replace('{n}', String(Math.floor(ageOf(h!, sim.time)))) : S.died.replace('{y}', String(c.gone ?? sim.year));
           return `<li class="${alive ? '' : 'is-gone'}"><span class="ti__story-role">${ICON[c.role]} ${esc(S.roles[c.role])}</span>
             <button type="button" class="ti__story-who" data-story-person="${c.id}"${alive ? '' : ' disabled'}>${esc(c.name)}</button>
-            <small>${esc(peoples[c.people] ?? '')} · ${esc(life)}</small></li>`;
+            <small>${realmTag(c.people, peoples[c.people] ?? '')} · ${esc(life)}</small></li>`;
         })
         .join('')}</ul>`
     : `<p class="ti__note">${esc(S.noCast)}</p>`;

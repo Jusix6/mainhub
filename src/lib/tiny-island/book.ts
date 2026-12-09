@@ -144,6 +144,35 @@ const WEIGHT: Partial<Record<ChronicleEntry['kind'], number>> = {
   birth: 0,
 };
 
+/** How much a kind of event matters (0–100), also for the chronicle's highlights (Update 6). */
+export const weightOf = (kind: ChronicleEntry['kind']) => WEIGHT[kind] ?? 35;
+
+/** In the chronicle some lines matter more than in the book: everything about war and realms. */
+const CHRONICLE_WEIGHT: Partial<Record<ChronicleEntry['kind'], number>> = {
+  feud: 60,
+  army: 55,
+  breach: 70,
+  joinWar: 60,
+  battleWon: 65,
+  invention: 60,
+  realmFounded: 70,
+  realmFell: 80,
+  realmUnion: 75,
+  secession: 70,
+  firstDog: 50,
+  tier: 50,
+};
+
+/** Events about fighting and falling get red highlights, the rest gold. */
+const DARK = new Set<string>(['war', 'conquest', 'battleWon', 'breach', 'successionWar', 'revolt', 'overthrown', 'coup', 'fall', 'realmFell', 'ruin', 'bloodFeud', 'joinWar', 'betrayal', 'army', 'secession']);
+
+/** Highlight of a chronicle line: '' for everyday things, else big or notable, red or gold. */
+export function highlightOf(kind: ChronicleEntry['kind']): string {
+  const w = CHRONICLE_WEIGHT[kind] ?? weightOf(kind);
+  if (w < 50) return '';
+  return `${w >= 70 ? 'is-big' : 'is-notable'} ${DARK.has(kind) ? 'is-dark' : 'is-gold'}`;
+}
+
 export function newBook(year: number, why = 'start'): WorldBook {
   return { chapters: [openChapter(1, year, why)], people: [], alive: [], seenActs: 1, seenTwists: 0 };
 }

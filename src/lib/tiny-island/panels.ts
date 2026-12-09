@@ -5,7 +5,9 @@
  * Clicking a name opens that person, clicking a chronicle entry jumps there.
  */
 import type { BannerStrings } from './banners';
-import { colorOf, realmIds, realmName, styleOf } from './realms';
+import { highlightOf } from './book';
+import type { RealmBarStrings } from './realm-bar';
+import { colorOf, realmIds, realmName, realmTag, styleOf } from './realms';
 import { ageOf, stage, stat, STATS, type Human, type People, type StoryEntry, type Trait } from './agents';
 import type { Camera } from './camera';
 import type { ChronicleEntry, Ref } from './chronicle';
@@ -254,6 +256,7 @@ export interface PanelStrings {
   inventions: Record<string, { name: string; icon: string; does: string; first?: string; title: string }>;
   /** Update 5, phase E: «Mira the Wheelmaker», banners, «First cart!», ship tips. */
   inventorTitle: string;
+  realmBar: RealmBarStrings;
   banners: BannerStrings & { setting: string; modes: Record<string, string>; firstSign: string };
   shipTips: Record<'trader' | 'traderEmpty' | 'traderHome' | 'attack' | 'warHome' | 'explorer' | 'settler' | 'home', string>;
   weapons: Record<string, string>;
@@ -376,6 +379,10 @@ export class Panels {
   /** The line for the end of a chapter of the Book of the World (phase H, set by main.ts). */
   chapterLine?: (n: number) => string;
   following = false;
+  /** Update 6: when big chronicle lines were first seen (for their flash), and the newest line already looked at. */
+  private seen = new Map<number, number>();
+  private seenAll = false;
+  private alertFrom = 0;
   /** The place whose profile is open (instead of a person), if any. */
   selectedVillage: number | null = null;
   /** Update 3: the house or building whose profile is open. */
@@ -568,6 +575,7 @@ export class Panels {
   private syncToggle() {
     const open = !this.root.querySelector<HTMLElement>('[data-chron]')!.hidden;
     this.root.querySelectorAll('[data-chron-toggle]').forEach((b) => b.setAttribute('aria-expanded', String(open)));
+    if (open) this.setAlert(false);
   }
 
   private narrow() {
@@ -640,7 +648,7 @@ export class Panels {
   }
 
   /** Moves the camera to a place. */
-  private showVillage(id: number) {
+  showVillage(id: number) {
     const v = this.sim.villages.find((x) => x.id === id);
     if (!v) return;
     this.cam.x = (v.x + 0.5) * TILE;
@@ -659,7 +667,16 @@ export class Panels {
     const star = [e.a, e.b, e.c].some((r) => r && this.sim.favorites.has(r.id));
     // Lines about own characters stand out with a ✦
     const own = [e.a, e.b, e.c].some((r) => r && r.id && this.sim.registry.get(r.id)?.custom);
-    return `<li><button type="button" class="ti-c__entry${star ? ' is-fav' : ''}${own ? ' is-own' : ''} ti-c--${e.kind}" data-entry="${e.id}"><span class="ti-c__yr">${esc(this.S.chronicle.year.replace('{n}', String(e.year)))}</span> ${own ? '✦ ' : ''}${this.text(e)}</button></li>`;
+    // Update 6: what matters stands out, and flashes for a few seconds when it is new
+    const hi = highlightOf(e.kind);
+    let flash = '';
+    if (hi.includes('is-big')) {
+      const now = performance.now();
+      if (!this.seen.has(e.id)) this.seen.set(e.id, this.seenAll && e.id > this.alertFrom ? now : now - 10000);
+      const age = (now - this.seen.get(e.id)!) / 1000;
+      if (age < 4) flash = ` is-fresh" style="animation-delay:-${age.toFixed(2)}s`;
+    }
+    return `<li><button type="button" class="ti-c__entry${star ? ' is-fav' : ''}${own ? ' is-own' : ''}${hi ? ` ${hi}` : ''} ti-c--${e.kind}${flash}" data-entry="${e.id}"><span class="ti-c__yr">${esc(this.S.chronicle.year.replace('{n}', String(e.year)))}</span> ${own ? '✦ ' : ''}${this.text(e)}</button></li>`;
   }
 
   private renderVillage() {
@@ -804,7 +821,7 @@ export class Panels {
     if (!h) {
       this.setProfile(`
         <header class="ti-p__head"><h2 class="ti-p__name">† ${esc(r.name)}</h2><button type="button" class="ti-p__close" data-p-close aria-label="×">×</button></header>
-        <p class="ti-p__meta">${esc(this.S.peoples[r.people])} · ${esc(P.dead)}</p>`);
+        <p class="ti-p__meta">${realmTag(r.people)} · ${esc(P.dead)}</p>`);
       return;
     }
     const age = Math.floor(ageOf(h, this.sim.time));
@@ -835,8 +852,8 @@ export class Panels {
         <button type="button" class="ti-p__close" data-p-close aria-label="×">×</button>
       </header>
       ${h.inventor && this.S.inventions[h.inventor] ? `<p class="ti-p__title">💡 ${esc(this.S.inventorTitle.replace('{n}', h.name).replace('{t}', this.S.inventions[h.inventor].title))}</p>` : ''}
-      <p class="ti-p__meta"><span class="ti-p__dot" style="background:${colorOf(h.people).cloth}"></span>${esc(this.S.peoples[h.people])} · ${esc(sex)} · ${esc(this.S.age.replace('{n}', String(age)))}</p>
-      ${realm ? `<p class="ti-p__royal">👑 ${esc(K.kingOf.replace('{r}', h.female ? K.queen : K.king).replace('{p}', this.S.peoples[realm.people]))} · ${esc(K.house.replace('{d}', realm.dynasty))}</p>` : ''}
+      <p class="ti-p__meta">${realmTag(h.people)} · ${esc(sex)} · ${esc(this.S.age.replace('{n}', String(age)))}</p>
+      ${realm ? `<p class="ti-p__royal">👑 ${esc(K.kingOf.replace('{r}', h.female ? K.queen : K.king)).replace('{p}', realmTag(realm.people))} · ${esc(K.house.replace('{d}', realm.dynasty))}</p>` : ''}
       ${h.custom ? `<p class="ti-p__own">✦ ${esc(P.yours)}</p>` : ''}
       ${this.soldierLine(h)}
       ${this.faithLine(h)}
@@ -992,7 +1009,7 @@ export class Panels {
         const word = m > 30 ? M.friendly : m > -30 ? M.neutral : m > -60 ? M.tense : M.hostile;
         const pct = (m + 100) / 2;
         rows.push(
-          `<li class="ti-r${war ? ' is-war' : ''}"><span class="ti-r__pair"><span class="ti-p__dot" style="background:${colorOf(a).cloth}"></span>${esc(this.S.peoples[a])} · <span class="ti-p__dot" style="background:${colorOf(b).cloth}"></span>${esc(this.S.peoples[b])}</span>` +
+          `<li class="ti-r${war ? ' is-war' : ''}"><span class="ti-r__pair">${realmTag(a)} · ${realmTag(b)}</span>` +
             `<span class="ti-r__bar"><span style="left:${pct}%"></span></span><span class="ti-r__word">${war ? `⚔️ ${esc(this.S.rules.atWar)}${this.goalText(warObj!)}` : `${esc(word)} ${m > 0 ? '+' : ''}${m}`}${this.pactText(pairKey(a, b), allied(this.sim, a, b))}</span>` +
             // God gifts: peace for a war, an alliance for the others
             (war
@@ -1101,7 +1118,7 @@ export class Panels {
         .map((l) => `${l.name} ${C.epithets[l.epithet] ?? ''}`);
       const place = blessedPlace(this.sim, p)?.name ?? '';
       rows.push(
-        `<li class="ti-cu"><span class="ti-r__pair"><span class="ti-p__dot" style="background:${colorOf(p).cloth}"></span>${esc(this.S.peoples[p])}</span>` +
+        `<li class="ti-cu"><span class="ti-r__pair">${realmTag(p)}</span>` +
           `<span class="ti-cu__works">🎨 ${esc(plural(C.works, works.length))} · ${C.icons.song} ${count('song')} · ${C.icons.mural} ${count('mural')} · ${C.icons.statue} ${count('statue')}</span>` +
           `<span class="ti-cu__legends">${esc(legends.length ? C.legends.replace('{l}', legends.join(', ')) : C.noLegends)}</span>` +
           `<span class="ti-cu__gifts"><button type="button" class="ti-t__gift" data-festival="${p}" title="${esc(C.festivalTitle.replace('{v}', place))}">🎉 ${esc(C.festival)}</button>` +
@@ -1278,7 +1295,7 @@ export class Panels {
       const loyalty = vassals.length ? Math.round(vassals.reduce((n, v) => n + loyaltyOf(v), 0) / vassals.length) : null;
       const ruler = king ? `👑 ${esc(king.female ? K.queen : K.king)} ${this.person(king.id)}` : esc(K.noKing);
       rows.push(
-        `<li class="ti-k"><span class="ti-r__pair"><span class="ti-p__dot" style="background:${colorOf(k.people).cloth}"></span>${esc(this.S.peoples[k.people])}</span>` +
+        `<li class="ti-k"><span class="ti-r__pair">${realmTag(k.people)}</span>` +
           `<span>${ruler} · ${esc(K.house.replace('{d}', k.dynasty))}</span>` +
           `<span class="ti-k__realm">${esc(K.capital).replace('{v}', capital ? this.villageLink(capital) : '–')} · ${esc(plural(K.vassals, vassals.length))}` +
           `${loyalty !== null ? ` · ${esc(K.loyalty.replace('{n}', String(loyalty)))}` : ''}${rebels ? ` · ⚔️ ${esc(K.rebels.replace('{n}', String(rebels)))}` : ''}</span></li>`,
@@ -1391,7 +1408,7 @@ export class Panels {
         const k = this.sim.kingdoms.get(p);
         const hunger = k ? ` · ${esc(Tt.hunger.replace('{n}', String(k.landHunger ?? 0)))}` : '';
         return (
-          `<li class="ti-tr"><span class="ti-r__pair"><span class="ti-p__dot" style="background:${colorOf(p).cloth}"></span>${k ? '👑 ' : ''}${esc(this.S.peoples[p])}</span>` +
+          `<li class="ti-tr"><span class="ti-r__pair">${realmTag(p, undefined, k ? '👑 ' : '')}</span>` +
           `<span class="ti-tr__bar"><span style="background:${colorOf(p).cloth};width:${pct(n)}%"></span></span>` +
           `<span>${esc(Tt.share.replace('{n}', String(pct(n))).replace('{t}', String(n)))}${hunger}</span></li>`
         );
@@ -1401,7 +1418,7 @@ export class Panels {
       const v = this.sim.villages.find((x) => x.id === id);
       return v ? this.villageLink(v) : '–';
     };
-    const pp = (p: People) => `<b>${esc(this.S.peoples[p])}</b>`;
+    const pp = (p: People) => `${realmTag(p)}`;
     const claims = this.sim.claims.map((c) => {
       const tpl = c.kind === 'claim' ? (c.war ? Tt.claimWar : Tt.claim) : c.war ? Tt.grabWar : Tt.grab;
       return `<li class="ti-tr ti-tr--claim">${esc(tpl)
@@ -1453,7 +1470,7 @@ export class Panels {
               // The age the people lives in (phase E)
               const age = this.S.ages[AGES[ageIndex(this.sim, p)]];
               return (
-                `<li class="ti-t"><span class="ti-r__pair"><span class="ti-p__dot" style="background:${colorOf(p).cloth}"></span>${esc(this.S.peoples[p])} <small class="ti-t__age">${esc(age)}</small></span>` +
+                `<li class="ti-t"><span class="ti-r__pair">${realmTag(p)} <small class="ti-t__age">${esc(age)}</small></span>` +
                 `<span class="ti-t__icons">${icons}</span>` +
                 `<span class="ti-t__next" data-tech-next="${p}"></span><span class="ti-r__bar ti-t__bar"><span data-tech-bar="${p}"></span></span>` +
                 (next ? `<button type="button" class="ti-t__gift" data-gift="${p}" title="${esc(R.giftTitle.replace('{i}', I[next].name))}">🎁 ${esc(R.gift)}</button>` : '<span></span>') +
@@ -1514,7 +1531,7 @@ export class Panels {
         ? `<p>${esc(T.others)} ${others
             .map((o) => {
               const y = techOf(this.sim, o).by?.[inv]?.y;
-              return `<span class="ti-t__other"><span class="ti-p__dot" style="background:${colorOf(o).cloth}"></span>${esc(this.S.peoples[o])}${y !== undefined ? ` (${y})` : ''}</span>`;
+              return `<span class="ti-t__other">${realmTag(o)}${y !== undefined ? ` (${y})` : ''}</span>`;
             })
             .join(' ')}</p>`
         : `<p>${esc(T.only)}</p>`;
@@ -1532,7 +1549,7 @@ export class Panels {
   /* ---- chronicle ------------------------------------------------------------- */
 
   private ref(r: Ref | undefined) {
-    return r ? `<b>${esc(r.name)}</b> (${esc(this.S.peoples[r.people])})` : '';
+    return r ? `<b>${esc(r.name)}</b> (${realmTag(r.people)})` : '';
   }
 
   text(e: ChronicleEntry): string {
@@ -1599,9 +1616,9 @@ export class Panels {
       .replace('{u}', this.leagueOrPlace(e.u))
       .replace('{v}', this.placeName(e.v))
       .replace('{w}', this.placeName(e.w))
-      .replace('{p}', e.p ? `<b>${esc(this.S.peoples[e.p])}</b>` : '')
+      .replace('{p}', e.p ? `${realmTag(e.p)}` : '')
       .replace('{r}', esc(this.sim.registry.get(e.a.id)?.female ? this.S.kingdoms.royal.queen : this.S.kingdoms.royal.king))
-      .replace('{q}', e.q ? `<b>${esc(this.S.peoples[e.q])}</b>` : '');
+      .replace('{q}', e.q ? `${realmTag(e.q)}` : '');
   }
 
   /** Peace between peoples or the end of a feud, with who pays tribute. */
@@ -1637,6 +1654,18 @@ export class Panels {
       return;
     }
     this.list.innerHTML = entries.map((e) => this.entryHtml(e)).join('');
+    // From the first showing on, new big lines count as new (not the ones a save brought along)
+    const newest = entries[entries.length - 1]?.id ?? 0;
+    const fresh = this.seenAll && entries.some((e) => e.id > this.alertFrom && highlightOf(e.kind).includes('is-big'));
+    this.seenAll = true;
+    if (fresh && this.root.querySelector<HTMLElement>('[data-chron]')!.hidden) this.setAlert(true);
+    this.alertFrom = Math.max(this.alertFrom, newest);
+    if (this.seen.size > 400) for (const id of [...this.seen.keys()].slice(0, 200)) this.seen.delete(id);
+  }
+
+  /** A red dot on the chronicle button: something big happened while it was closed. */
+  private setAlert(on: boolean) {
+    this.root.querySelectorAll('[data-chron-toggle]').forEach((b) => b.classList.toggle('has-alert', on));
   }
 }
 

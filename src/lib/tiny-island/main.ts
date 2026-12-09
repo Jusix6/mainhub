@@ -8,6 +8,7 @@
  * saved to localStorage every 60 seconds and when the page is left.
  */
 import { Banners, BANNER_KEY, type BannerMode } from './banners';
+import { RealmBar } from './realm-bar';
 import { tameAt } from './dogs';
 import { realmName, setWandererName } from './realms';
 import { buildingAt } from './building-panel';
@@ -84,6 +85,8 @@ export function start(root: HTMLElement): () => void {
   let bookView: BookView | null = null;
   /** Invention banners (Update 5, phase E), made further down. */
   let banners: Banners | null = null;
+  let realmBar: RealmBar | null = null;
+  let realmAt = 0;
   let playing = false;
 
   // How the land is shown (Update 3, key G), remembered in this browser
@@ -470,6 +473,12 @@ export function start(root: HTMLElement): () => void {
     (n) => (S.book ? chapterLabel(sim, n, S.book, S.peoples) : null),
   );
   // Invention banners top centre (Update 5, phase E): all, only ages or off, remembered in this browser
+  const realmBox = $('[data-realm-bar]');
+  if (realmBox)
+    realmBar = new RealmBar(realmBox, () => sim, S.realmBar, (id) => {
+      panels.selectVillage(id);
+      panels.showVillage(id);
+    });
   banners = new Banners(root, sim, S.banners, S.inventions, S.peoples, S.ages ?? {}, (id) => panels.jump(id), () => cinema.active || root.classList.contains('is-saga'));
   try {
     const m = localStorage.getItem(BANNER_KEY);
@@ -571,6 +580,10 @@ export function start(root: HTMLElement): () => void {
     }
     sim.advance(dt * scale);
     banners?.update(now);
+    if (now - realmAt > 500) {
+      realmAt = now;
+      realmBar?.update();
+    }
     if (now - moodAt > 1000) {
       moodAt = now;
       if (!cinema.active) music.setMood(musicOn ? Cinema.worldMood(sim) : null);

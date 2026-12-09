@@ -7,7 +7,7 @@
  * times a second by panels.ts.
  */
 import { stage, type People } from './agents';
-import { colorOf } from './realms';
+import { realmTag } from './realms';
 import { festiveAt, worksIn, type Work } from './culture';
 import { COSTS, nextInvention, techOf } from './inventions';
 import { kingOf, loyaltyOf } from './kingdoms';
@@ -115,7 +115,7 @@ export function villageHtml(c: VillageCtx, v: Village): string {
       <h2 class="ti-p__name">${capital ? '♛ ' : ''}${esc(v.name)}</h2>
       <button type="button" class="ti-p__close" data-p-close aria-label="×">×</button>
     </header>
-    <p class="ti-p__meta"><span class="ti-p__dot" style="background:${colorOf(v.people).cloth}"></span>${esc(S.people.replace('{p}', c.peoples[v.people]))} · ${esc(c.tiers[v.tier ?? 'village'])} · ${esc(S.founded.replace('{n}', String(v.founded)))}</p>${
+    <p class="ti-p__meta">${esc(S.people).replace('{p}', realmTag(v.people))} · ${esc(c.tiers[v.tier ?? 'village'])} · ${esc(S.founded.replace('{n}', String(v.founded)))}</p>${
       v.traditions?.length && !v.ruin ? `<p class="ti-p__meta">🏅 ${esc(S.traditions.replace('{t}', v.traditions.map((t) => c.traditions?.[t] ?? t).join(', ')))}</p>` : ''
     }`;
   if (v.ruin) return `${head}<p class="ti-v__note">${esc(S.ruins)}</p>${events(c, v)}`;
@@ -131,7 +131,7 @@ export function villageHtml(c: VillageCtx, v: Village): string {
     const king = kingOf(sim, k);
     const r = king?.female ? c.royal.queen : c.royal.king;
     const kingLink = king ? c.person(king.id) : '–';
-    if (capital) realm = esc(S.realm.capital.replace('{p}', c.peoples[v.people]));
+    if (capital) realm = esc(S.realm.capital).replace('{p}', realmTag(v.people));
     else {
       const tpl = v.free ? S.realm.free : S.realm.vassal;
       realm = esc(tpl.replace('{r}', r)).replace('{k}', kingLink);
@@ -286,7 +286,7 @@ function war(c: VillageCtx, v: Village): string {
       if (other) lines.push(`<p class="ti-v__line is-bad">⚔️ ${esc(S.feudWith.replace('{n}', since)).replace('{v}', c.village(other))}</p>`);
     } else {
       const foe = side === 'a' ? w.b : w.a;
-      lines.push(`<p class="ti-v__line is-bad">⚔️ ${esc(S.warWith.replace('{p}', c.peoples[foe]).replace('{n}', since))}</p>`);
+      lines.push(`<p class="ti-v__line is-bad">⚔️ ${esc(S.warWith.replace('{n}', since)).replace('{p}', realmTag(foe))}</p>`);
     }
   }
   for (const a of sim.armies) {
@@ -300,8 +300,8 @@ function war(c: VillageCtx, v: Village): string {
   const allies = [...sim.alliances]
     .map((k) => k.split('|') as [People, People])
     .filter(([a, b]) => a === v.people || b === v.people)
-    .map(([a, b]) => c.peoples[a === v.people ? b : a]);
-  if (allies.length) lines.push(`<p class="ti-v__line">🤝 ${esc(S.allies.replace('{l}', allies.join(', ')))}</p>`);
+    .map(([a, b]) => realmTag(a === v.people ? b : a));
+  if (allies.length) lines.push(`<p class="ti-v__line">🤝 ${esc(S.allies).replace('{l}', allies.join(', '))}</p>`);
   for (const [key, until] of sim.treaties) {
     if (until <= sim.time) continue;
     const left = String(Math.ceil((until - sim.time) / YEAR));
@@ -315,7 +315,7 @@ function war(c: VillageCtx, v: Village): string {
       const [a, b] = key.split('|') as [People, People];
       if (a !== v.people && b !== v.people) continue;
       if (key !== pairKey(a, b)) continue;
-      other = esc(c.peoples[a === v.people ? b : a]);
+      other = realmTag(a === v.people ? b : a);
     }
     if (other) lines.push(`<p class="ti-v__line">📜 ${esc(S.treaty.replace('{n}', left)).replace('{x}', other)}</p>`);
   }

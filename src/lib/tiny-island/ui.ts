@@ -13,6 +13,7 @@ import { SPEEDS, type Sim, type Speed } from './sim';
 import { loyaltyOf } from './kingdoms';
 import { placeCharacter, saveTemplate, type Template } from './characters';
 import { festiveAt, worksIn } from './culture';
+import { colorOf, isRealm } from './realms';
 import type { Village } from './villages';
 import { TERRAIN_BY_KEY, TILE, type TerrainKey, type World } from './world';
 import { BRUSH, brushTiles, clampInt, COUNT, CREATURE_LIMIT, loadPrefs, savePrefs, spawnGroup, spreadOf, type BrushShape } from './brush';
@@ -384,7 +385,10 @@ export class Controls {
       return;
     }
     let text: string;
+    // Update 6: the tip wears the colour of the realm it belongs to
+    let realm: string | undefined;
     if (ship) {
+      realm = ship.people;
       const T = this.S.shipTips;
       const place = (id?: number) => (id !== undefined ? (this.sim.villages.find((v) => v.id === id)?.name ?? '') : '');
       const home = place(ship.home);
@@ -400,6 +404,7 @@ export class Controls {
               ? T.attack.replace('{w}', target || '…')
               : (ship.kind === 'explorer' ? T.explorer : T.settler).replace('{n}', ship.name).replace('{p}', people);
     } else if (square) {
+      realm = square.people;
       text = this.S.villageTip
         .replace('{v}', square.name)
         .replace('{p}', String(square.members))
@@ -415,6 +420,7 @@ export class Controls {
         .replace('{realm}', this.realmText(square));
     } else if (who!.kind === 'human') {
       const h = who as Human;
+      realm = h.people;
       const age = this.S.age.replace('{n}', String(Math.floor(ageOf(h, this.sim.time))));
       const village = h.village !== undefined ? this.sim.villages.find((v) => v.id === h.village) : undefined;
       const job = h.job ? ` · ${this.S.jobs[h.job]}` : '';
@@ -424,6 +430,7 @@ export class Controls {
       const v = d.village !== undefined ? this.sim.villages.find((x) => x.id === d.village && !x.ruin) : undefined;
       const master = d.master !== undefined ? (this.sim.byId(d.master) as Human | undefined) : undefined;
       const role = d.role ? ` · ${this.S.dogRoles[d.role]}` : '';
+      realm = v?.people;
       const pet = d.role === 'pet' && master && !master.dead ? ` · ${this.S.petOf.replace('{o}', master.name)}` : '';
       text = `${d.name ?? this.S.life.dog} · ${v ? this.S.dogOf.replace('{v}', v.name) : this.S.stray}${role}${pet} · ${this.S.age.replace('{n}', String(Math.floor(ageOf(d, this.sim.time))))}`;
     } else if (who!.kind === 'wolf') {
@@ -431,11 +438,15 @@ export class Controls {
       text = `${this.S.life.wolf} · ${this.S.age.replace('{n}', String(Math.floor(ageOf(w, this.sim.time))))}${(w.tame ?? 0) >= 1 ? ` · ${this.S.tameness.replace('{n}', String(Math.floor(w.tame ?? 0)))}` : ''}`;
     } else {
       const owner = penVillage(this.sim, who as Animal);
+      realm = owner?.people;
       text = `${this.S.life[who!.kind as AnimalKind]} · ${this.S.age.replace('{n}', String(Math.floor(ageOf(who!, this.sim.time))))}${owner ? ` · ${this.S.ownedBy.replace('{v}', owner.name)}` : ''}`;
     }
     if (text !== this.tipFor) {
       tip.textContent = text;
       this.tipFor = text;
+      if (realm && isRealm(realm)) tip.style.setProperty('--tip-realm', colorOf(realm).cloth);
+      else tip.style.removeProperty('--tip-realm');
+      tip.classList.toggle('has-realm', !!realm && isRealm(realm));
     }
     tip.hidden = false;
     tip.style.transform = `translate(${Math.round(m.x + 14)}px, ${Math.round(m.y - 28)}px)`;

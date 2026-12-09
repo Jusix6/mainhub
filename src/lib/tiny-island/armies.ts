@@ -23,6 +23,7 @@
  */
 import { ageOf, has, stage, stat, type Animal, type Human } from './agents';
 import { ageIndex, knows } from './inventions';
+import { BALANCE } from './balance';
 import type { Sim } from './sim';
 import { refOf, story } from './social';
 import type { Village } from './villages';
@@ -104,13 +105,15 @@ export function assignUnits(sim: Sim, army: Army, members: Human[], v: Village) 
   };
   // Siege engines first (a crew of one each), then riders, shooters, the rest fights in front
   if (iron) take(Math.floor(n / 15), guns ? 'cannon' : 'catapult');
-  const riders = iron ? Math.min(v.horses ?? 0, Math.floor(n * 0.2)) : 0;
-  take(riders, medieval ? 'knight' : 'rider');
-  v.horses = (v.horses ?? 0) - Math.min(riders, others.length);
+  // Update 6: riders from the Bronze Age, knights in the Middle Ages, as many as there are horses
+  const mount: Unit = medieval ? 'knight' : 'rider';
+  const riders = bronze ? warHorses(sim, v, Math.min(Math.floor(n * BALANCE.cavalry.share), others.length - i)) : 0;
+  take(riders, mount);
   if (bronze) take(Math.floor(n * 0.3), guns ? 'musketeer' : medieval ? 'crossbow' : 'archer');
   take(others.length, iron ? 'sword' : bronze ? 'spear' : 'club');
   const general = members.find((h) => h.id === army.general);
-  if (general) general.unit = iron ? 'sword' : bronze ? 'spear' : 'club';
+  if (general) general.unit = riders > 0 && warHorses(sim, v, 1) ? mount : iron ? 'sword' : bronze ? 'spear' : 'club';
+  army.mounted = members.filter((h) => h.unit && UNIT[h.unit].mounted).length / Math.max(1, n);
   // Formation slots: forward (f) and to the right (r) of the general, in tiles
   const groups = new Map<string, Human[]>();
   for (const h of others) {
@@ -134,6 +137,32 @@ export function assignUnits(sim: Sim, army: Army, members: Human[], v: Village) 
   army.size0 = n;
   army.morale = 100;
   army.name = { age, noun: n < 10 ? 0 : n < 30 ? 1 : n < 70 ? 2 : 3, general: general?.name ?? '' };
+}
+
+/**
+ * Horses for an army (Update 6): from the stables of its own place first, then
+ * the other places of the realm, then wild horses caught close by. Returns how many.
+ */
+function warHorses(sim: Sim, v: Village, want: number): number {
+  if (want <= 0) return 0;
+  let got = 0;
+  const stables = sim.villages
+    .filter((u) => !u.ruin && !u.merged && u.people === v.people && (u.horses ?? 0) > 0)
+    .sort((a, b) => (a === v ? -1 : b === v ? 1 : (b.horses ?? 0) - (a.horses ?? 0)));
+  for (const u of stables) {
+    const take = Math.min(u.horses ?? 0, want - got);
+    u.horses = (u.horses ?? 0) - take;
+    got += take;
+    if (got >= want) return got;
+  }
+  const range = BALANCE.cavalry.catchRange;
+  for (const a of sim.animals) {
+    if (got >= want) break;
+    if (a.kind !== 'horse' || a.dead || a.pen !== undefined || Math.hypot(a.x - v.x, a.y - v.y) > range) continue;
+    sim.kill(a, 'tamed');
+    got++;
+  }
+  return got;
 }
 
 /** Back home: units, slots and horses are given back. */

@@ -87,6 +87,8 @@ export interface Army {
   size0?: number;
   dir?: { x: number; y: number };
   battle?: { enemy: number; place: string; since: number; ids: number[]; foe: string; foeIds: number[] };
+  /** Update 6: the share of it on horseback (0 … 1); a mounted army marches faster. */
+  mounted?: number;
   /** Phase G: its target lies overseas, and it has gone ashore there. */
   sea?: boolean;
   landed?: boolean;

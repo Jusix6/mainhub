@@ -1355,7 +1355,9 @@ export const UI = {
         persons: 'Persons',
         back: 'Back to the chapters',
         save: 'Save page as image',
-        saveAll: 'Save the whole book',
+        saveAll: 'Book as PDF',
+        saveAllTitle: 'Save the whole book as a PDF: one chapter per page, to scroll or print',
+        pdfCount: '{n} chapters · written until the year {y}',
         born: 'Born',
         died: 'Died',
         ruled: 'Ruled',
@@ -2205,6 +2207,15 @@ export const UI = {
       },
       inventorTitle: '{n} the {t}',
       /** Update 5, phase E: banners for inventions and ages, «First cart!» signs, ship tips. */
+      realmBar: {
+        label: 'Realms',
+        realm: '{p}: {n} people in {v} places',
+        atWar: 'at war with {l}',
+        war: '{a} and {b} are at war',
+        feud: '{a} and {b} are feuding',
+        none: 'No realm yet: only wanderers roam the island',
+        peace: 'Peace',
+      },
       banners: {
         invented: 'invented by {a} of {v}, Year {y}',
         inventedPeople: 'invented by the {p}, Year {y}',

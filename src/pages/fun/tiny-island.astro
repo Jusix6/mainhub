@@ -95,6 +95,7 @@ const strings = {
   inventions: T.inventions,
   inventorTitle: T.inventorTitle,
   banners: T.banners,
+  realmBar: T.realmBar,
   shipTips: T.shipTips,
   weapons: T.weapons,
   armor: T.armor,
@@ -210,6 +211,7 @@ const speeds = [
           ))
         }
       </div>
+      <nav class="ti__realms" data-realm-bar></nav>
     </header>
 
     <div class="ti__dock">
@@ -3272,6 +3274,73 @@ const speeds = [
     color: var(--ti-muted);
   }
 
+  /* Update 6: what matters stands out in the chronicle (book.ts highlightOf) */
+  .ti__chron-list :global(.ti-c__entry.is-notable),
+  .ti__profile :global(.ti-c__entry.is-notable) {
+    font-weight: 600;
+    box-shadow: inset 3px 0 0 var(--hi);
+  }
+
+  .ti__chron-list :global(.ti-c__entry.is-big),
+  .ti__profile :global(.ti-c__entry.is-big) {
+    font-weight: 700;
+    background: var(--hi-bg);
+    box-shadow:
+      inset 4px 0 0 var(--hi),
+      inset 0 0 0 1px color-mix(in srgb, var(--hi) 45%, transparent);
+  }
+
+  .ti :global(.ti-c__entry.is-gold) {
+    --hi: #e6904e;
+    --hi-bg: rgb(249 194 43 / 0.28);
+  }
+
+  .ti :global(.ti-c__entry.is-dark) {
+    --hi: #b33831;
+    --hi-bg: rgb(232 59 59 / 0.16);
+  }
+
+  .ti :global(.ti-c__entry.is-fresh) {
+    animation: ti-c-flash 4s ease-out both;
+  }
+
+  @keyframes ti-c-flash {
+    0%,
+    30% {
+      background: color-mix(in srgb, var(--hi) 55%, transparent);
+      transform: scale(1.02);
+    }
+    100% {
+      background: var(--hi-bg);
+      transform: none;
+    }
+  }
+
+  /* Something big happened while the chronicle was closed */
+  .ti__bar-btn.has-alert {
+    position: relative;
+  }
+
+  .ti__bar-btn.has-alert::after {
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    width: 10px;
+    height: 10px;
+    content: '';
+    background: #e83b3b;
+    border: 2px solid #fbefd2;
+    border-radius: 50%;
+    animation: ti-war-pulse 1.6s ease-in-out infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ti :global(.ti-c__entry.is-fresh),
+    .ti__bar-btn.has-alert::after {
+      animation: none;
+    }
+  }
+
   /* Place names in chronicle lines open the place */
   .ti__chron-list :global(.ti-vlink),
   .ti__profile :global(.ti-vlink) {
@@ -3804,6 +3873,167 @@ const speeds = [
   @media (max-width: 640px) {
     .ti-banners :global(.ti-banner) {
       font-size: 12px;
+    }
+  }
+
+  /* Update 6: realm names in their colours, everywhere (realms.ts realmTag) */
+  .ti :global(.ti-realm) {
+    display: inline-block;
+    padding: 0 5px;
+    color: var(--ri);
+    background: var(--rc);
+    border: 1px solid var(--rd);
+    border-radius: 3px;
+    box-shadow: inset 0 -1px 0 rgb(0 0 0 / 0.18);
+    font-weight: 700;
+    line-height: 1.35;
+    white-space: nowrap;
+    text-shadow: none;
+  }
+
+  .ti :global(.ti-realm.is-wanderer) {
+    font-weight: 600;
+  }
+
+  .ti :global(.ti-sr) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  /* The realm bar: a row under the top bar, scrolls sideways when there are many */
+  .ti__realms {
+    display: flex;
+    flex-basis: 100%;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    margin: -2px 0 0;
+    padding-top: 5px;
+    overflow-x: auto;
+    border-top: 1px dashed color-mix(in srgb, var(--ti-wood) 45%, transparent);
+    scrollbar-width: thin;
+  }
+
+  .ti__realms:empty {
+    display: none;
+  }
+
+  .ti__realms :global(ul) {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .ti__realms :global(.ti-rb__wars) {
+    margin-left: auto;
+  }
+
+  .ti__realms :global(.ti-rb__chip) {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px;
+    color: var(--ti-ink);
+    background: none;
+    border: 2px solid transparent;
+    border-radius: 5px;
+    font-family: var(--ti-pixel);
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .ti__realms :global(.ti-rb__chip small) {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+  }
+
+  .ti__realms :global(.ti-rb__chip:hover),
+  .ti__realms :global(.ti-rb__chip:focus-visible) {
+    background: color-mix(in srgb, var(--ti-wood-light) 25%, transparent);
+    border-color: var(--ti-wood);
+    outline: none;
+  }
+
+  .ti__realms :global(.ti-rb__chip.is-war) {
+    background: rgb(232 59 59 / 0.12);
+    border-color: #e83b3b;
+    animation: ti-war-pulse 1.6s ease-in-out infinite;
+  }
+
+  .ti__realms :global(.ti-rb__war),
+  .ti__realms :global(.ti-rb__peace) {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 6px;
+    border-radius: 5px;
+    font-family: var(--ti-pixel);
+    font-size: 12px;
+  }
+
+  .ti__realms :global(.ti-rb__war) {
+    color: #fff;
+    background: #b33831;
+    border: 2px solid #6e2727;
+  }
+
+  .ti__realms :global(.ti-rb__peace) {
+    color: var(--ti-wood-dark);
+  }
+
+  .ti__realms :global(.ti-rb__war.is-feud) {
+    background: #9e4539;
+    border-style: dashed;
+  }
+
+  .ti__realms :global(.ti-rb__place) {
+    padding: 0;
+    background: none;
+    border: 0;
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .ti__realms :global(.ti-rb__place:focus-visible) {
+    outline: 2px solid #fbefd2;
+    outline-offset: 1px;
+  }
+
+  @keyframes ti-war-pulse {
+    50% {
+      box-shadow: 0 0 0 3px rgb(232 59 59 / 0.35);
+    }
+  }
+
+  /* The hover tip wears the colour of its realm */
+  .ti__tip.has-realm {
+    border-left: 6px solid var(--tip-realm);
+  }
+
+  @media (max-width: 640px) {
+    /* On phones the wars come first, before the realms scroll away */
+    .ti__realms :global(.ti-rb__wars) {
+      order: -1;
+      margin-left: 0;
+    }
+
+    .ti__realms :global(.ti-rb__peace) {
+      display: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ti__realms :global(.ti-rb__chip.is-war) {
+      animation: none;
     }
   }
 

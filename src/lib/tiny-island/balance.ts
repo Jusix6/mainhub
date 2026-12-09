@@ -190,6 +190,13 @@ export const BALANCE = {
   /** Update 5, phase E: a realm learns its next invention from neighbours (`spreadRange` tiles, same land) or trade partners: `spreadChance` a year per teacher, at most `spreadMax`. */
   inventions: { spreadRange: 30, spreadChance: 0.05, spreadMax: 0.2 },
   /**
+   * Update 6: riders and knights. From the Bronze Age an army rides as far as
+   * horses go: up to `share` of it, from the stables of the whole realm, then
+   * wild horses caught within `catchRange` tiles. A mounted army marches
+   * faster: × (1 + `speed` · share of riders).
+   */
+  cavalry: { share: 0.6, catchRange: 30, speed: 0.7 },
+  /**
    * Update 5, phase D: wolves and dogs. Wolves lose `hunger` per second and have pups (`wolfPups` a think when fed), protected under `protectedBelow` on the map.
    * Tameness: a meal at a scrap heap (`scrap`), fed by a kind or friendly person (`fed`, chance per think `feedChance`),
    * a wolf whisperer close by multiplies all of it (`whisperer`); pups inherit the parents' tameness plus `pupBonus`.
