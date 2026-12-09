@@ -51,7 +51,7 @@ export class RealmBar {
     for (const h of sim.humans) if (isRealm(h.people)) people.set(h.people, (people.get(h.people) ?? 0) + 1);
     const places = new Map<People, { n: number; best: number; size: number }>();
     for (const v of sim.villages) {
-      if (v.ruin || v.merged || !isRealm(v.people)) continue;
+      if (v.ruin || v.merged || v.trek || !isRealm(v.people)) continue;
       const o = places.get(v.people) ?? { n: 0, best: v.id, size: -1 };
       o.n++;
       if (v.members > o.size) {

@@ -67,6 +67,7 @@ export interface ChronicleEntry {
     | 'breach'
     | 'subdued'
     | 'alliance'
+    | 'firstContact'
     | 'allianceEnd'
     | 'joinWar'
     | 'kingdom'

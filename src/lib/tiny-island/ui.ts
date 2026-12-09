@@ -357,7 +357,7 @@ export class Controls {
       horse: this.sim.count('horse'),
       cow: this.sim.count('cow'),
       dog: this.sim.count('dog'),
-      villages: this.sim.villages.filter((v) => !v.ruin).length,
+      villages: this.sim.villages.filter((v) => !v.ruin && !v.trek).length,
     };
     for (const [k, v] of Object.entries(counts)) {
       const el = this.root.querySelector<HTMLElement>(`[data-pop="${k}"]`);
@@ -379,7 +379,7 @@ export class Controls {
     // A ship (Update 5, phase E): where it goes and why
     const ship = who ? undefined : this.sim.ships.find((s) => Math.hypot(s.x - p.x / TILE, s.y - 0.2 - p.y / TILE) < 1.1);
     // Over a village square: what is in its storage
-    const square = who || ship ? undefined : this.sim.villages.find((v) => !v.ruin && Math.hypot(v.x + 0.5 - p.x / TILE, v.y + 0.5 - p.y / TILE) < 1.4);
+    const square = who || ship ? undefined : this.sim.villages.find((v) => !v.ruin && !v.trek && Math.hypot(v.x + 0.5 - p.x / TILE, v.y + 0.5 - p.y / TILE) < 1.4);
     if (!who && !square && !ship) {
       tip.hidden = true;
       return;

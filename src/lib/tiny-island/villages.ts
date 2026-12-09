@@ -141,6 +141,11 @@ export interface Village {
   culturePoints?: number;
   unhappyYears?: number;
   trophies?: number;
+  /**
+   * Settlers on their way (a group that left a crowded or hungry place): the
+   * place is only marked out and shows up once the first of them gets there.
+   */
+  trek?: { from: number; by: number; famine: boolean; grab: boolean; since: number };
 }
 
 /** Building costs per level: tent, wooden house, stone house. */
@@ -468,6 +473,9 @@ export function villageThink(v: Village, sim: Sim) {
   const members = sim.humans.filter((h) => h.village === v.id && !h.dead);
   v.members = members.length;
 
+  // Settlers still on the way: nothing to see or build yet
+  if (v.trek && !arrived(v, sim, members)) return;
+
   if (!members.length) {
     v.ruin = true;
     v.leader = undefined;
@@ -782,11 +790,47 @@ function split(v: Village, sim: Sim, members: Human[], famine = false) {
   for (const h of leaving) {
     for (const house of v.houses) house.owners = house.owners.filter((id) => id !== h.id);
     h.home = null;
+    h.job = undefined;
     join(h, nv, sim);
-    story(h, sim, 'moved', nv.name);
   }
-  sim.chronicle.add({ year: sim.year, kind: famine ? 'exodus' : 'split', a: refOf(first), v: v.name, w: nv.name, x: nv.x, y: nv.y });
-  if (grab) landGrab(sim, nv, v);
+  // The place shows up (with its sign, its land and the chronicle entry) once they get there
+  nv.trek = { from: v.id, by: first.id, famine, grab, since: sim.time };
+}
+
+/** How close to the square the first settler has to come, and how long they may take before they give up. */
+const ARRIVE = 4;
+const TREK_YEARS = 4;
+
+/**
+ * Settlers on their way to a new place: true once the first of them is there
+ * (the place is founded now), false while they walk. When all of them are gone
+ * or they cannot get there, the plan is dropped and nothing is left on the map.
+ */
+function arrived(v: Village, sim: Sim, members: Human[]): boolean {
+  const t = v.trek!;
+  const from = sim.villages.find((o) => o.id === t.from);
+  if (members.some((h) => h.aboard === undefined && Math.hypot(h.x - (v.x + 0.5), h.y - (v.y + 0.5)) < ARRIVE)) {
+    delete v.trek;
+    v.founded = sim.year;
+    const by = (sim.byId(t.by) as Human | undefined) ?? members[0];
+    for (const h of members) story(h, sim, 'moved', v.name);
+    sim.chronicle.add({ year: sim.year, kind: t.famine ? 'exodus' : 'split', a: refOf(by), v: from?.name ?? v.name, w: v.name, x: v.x, y: v.y });
+    if (t.grab && from) landGrab(sim, v, from);
+    return true;
+  }
+  if (members.length && sim.time - t.since < TREK_YEARS * 30) return false;
+  // Given up: back home if there still is one, else they roam and may found a place themselves
+  for (const h of members) {
+    h.home = null;
+    if (from && !from.ruin && from.people === h.people && sim.world.sameLand(h.x, h.y, from.x, from.y)) join(h, from, sim);
+    else h.village = undefined;
+  }
+  if (from) from.food += v.food;
+  v.ruin = true;
+  v.merged = true;
+  v.members = 0;
+  delete v.trek;
+  return false;
 }
 
 /** A famine: a group of young people leaves for a place with more to eat (hunger.ts). */

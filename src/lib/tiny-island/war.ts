@@ -239,6 +239,7 @@ const villageById = (sim: Sim, id: number) => sim.villages.find((v) => v.id === 
 export function warTick(sim: Sim) {
   const by = villagesBy(sim);
   const present = realmIds().filter((p) => by.has(p));
+  meetTick(sim);
 
   // Peoples
   for (let i = 0; i < present.length; i++) {
@@ -246,18 +247,26 @@ export function warTick(sim: Sim) {
       const a = present[i];
       const b = present[j];
       if (warBetween(sim, a, b)) continue;
-      // Peoples that never met (phase G: islands far apart) leave each other alone
-      if (!contact(sim, by.get(a)!, by.get(b)!)) continue;
-      // Two peoples on one small island always compete a little; close borders make it worse
+      // Realms that never met leave each other alone: one has to have seen the other first
+      if (!sim.met.has(pairKey(a, b))) continue;
+      // Neighbours compete a little, close borders make it worse; far apart there is little to quarrel about
       let border = 0;
-      for (const va of by.get(a)!) for (const vb of by.get(b)!) border += Math.max(0, 1 - Math.hypot(va.x - vb.x, va.y - vb.y) / 60) * 0.2;
-      shiftMood(sim, a, b, -(0.05 + border));
+      let gap = Infinity;
+      for (const va of by.get(a)!)
+        for (const vb of by.get(b)!) {
+          const d = Math.hypot(va.x - vb.x, va.y - vb.y);
+          gap = Math.min(gap, d);
+          border += Math.max(0, 1 - d / 60) * 0.2;
+        }
+      const near = Math.max(0, 1 - gap / M.farAway);
+      shiftMood(sim, a, b, -(0.05 * near + border));
       // Long peace calms things down slowly; a common enemy brings people together
       shiftMood(sim, a, b, 0.04);
       const common = enemiesOf(sim, a).some((e) => enemiesOf(sim, b).includes(e));
       if (common) shiftMood(sim, a, b, 0.3);
       // One faith brings peoples together, branches of one and other faiths drive them apart (Update 3)
-      shiftMood(sim, a, b, faithMood(sim, a, b));
+      const faith = faithMood(sim, a, b);
+      shiftMood(sim, a, b, faith < 0 ? faith * Math.max(M.farFaith, near) : faith);
       // An enlightened place is admired by its neighbours (Update 3)
       if (by.get(a)!.some((v) => (v.culture ?? 0) >= 4) || by.get(b)!.some((v) => (v.culture ?? 0) >= 4)) shiftMood(sim, a, b, BALANCE.culture.admiration);
       const m = moodOf(sim, a, b);
@@ -374,17 +383,54 @@ function goalReached(sim: Sim, war: War): Side | null {
   }
 }
 
+const M = BALANCE.meeting;
+
 /**
- * Do two peoples know each other? They share an island, or one of them has a
- * harbor and the other one's places are out of the fog (phase G). On an old
- * island everyone shares the one island.
+ * Who has met whom: someone of one realm comes close to a place or a person of
+ * another, or a ship of theirs reaches its coast. Only realms that have met can
+ * fall out, ally or go to war (a city at one end of the island does not hate one
+ * at the other end it never heard of).
  */
-function contact(sim: Sim, as: Village[], bs: Village[]) {
-  const w = sim.world;
-  if (as.some((x) => bs.some((y) => w.sameLand(x.x, x.y, y.x, y.y)))) return true;
-  const sails = (list: Village[]) => list.some((v) => v.buildings.some((b) => b.kind === 'harbor'));
-  const known = (list: Village[]) => list.some((v) => w.seen(v.x, v.y));
-  return (sails(as) && known(bs)) || (sails(bs) && known(as));
+function meetTick(sim: Sim) {
+  const places = sim.villages.filter((v) => !v.ruin && !v.merged && !v.trek && isRealm(v.people));
+  for (const h of sim.humans) {
+    if (h.dead || h.aboard !== undefined || !isRealm(h.people)) continue;
+    for (const v of places) {
+      if (v.people === h.people || sim.met.has(pairKey(h.people, v.people))) continue;
+      if (Math.hypot(v.x + 0.5 - h.x, v.y + 0.5 - h.y) < M.placeRange) meet(sim, h, v.people, v);
+    }
+    for (const o of sim.near(h.x, h.y, M.personRange, (x) => x.kind === 'human' && isRealm((x as Human).people) && (x as Human).people !== h.people)) {
+      const p = (o as Human).people;
+      if (!sim.met.has(pairKey(h.people, p))) meet(sim, h, p);
+    }
+  }
+  for (const s of sim.ships) {
+    if (!isRealm(s.people)) continue;
+    for (const v of places) {
+      if (v.people === s.people || sim.met.has(pairKey(s.people, v.people))) continue;
+      if (Math.hypot(v.x + 0.5 - s.x, v.y + 0.5 - s.y) < M.shipRange) {
+        const captain = s.aboard.map((id) => sim.byId(id) as Human | undefined).find((x) => x && !x.dead);
+        if (captain) meet(sim, captain, v.people, v);
+        else sim.met.add(pairKey(s.people, v.people));
+      }
+    }
+  }
+}
+
+function meet(sim: Sim, h: Human, p: People, v?: Village) {
+  sim.met.add(pairKey(h.people, p));
+  const home = sim.villages.find((x) => x.id === h.village);
+  sim.chronicle.add({ year: sim.year, kind: 'firstContact', a: refOf(h), v: home?.name ?? '', p: h.people, q: p, x: v?.x ?? Math.floor(h.x), y: v?.y ?? Math.floor(h.y) });
+}
+
+/** Older saves: neighbours and allies count as having met (a war across the island runs out without a new one). */
+export function seedMet(sim: Sim) {
+  for (const k of sim.alliances) sim.met.add(k);
+  const by = villagesBy(sim);
+  const list = [...by.keys()].filter(isRealm);
+  for (let i = 0; i < list.length; i++)
+    for (let j = i + 1; j < list.length; j++)
+      if (by.get(list[i])!.some((x) => by.get(list[j])!.some((y) => Math.hypot(x.x - y.x, x.y - y.y) < M.seedRange && sim.world.sameLand(x.x, x.y, y.x, y.y)))) sim.met.add(pairKey(list[i], list[j]));
 }
 
 /** Mood between two villages of one people; a feud when it gets too low. */
@@ -422,6 +468,12 @@ function warriorLike(h: Human, sim: Sim) {
 
 function declare(sim: Sim, a: People, b: People, by: Map<People, Village[]>, ally = false, goal?: War['goal']) {
   if (warBetween(sim, a, b)) return;
+  // Nobody goes to war with a realm they never met (not even to stand by an ally)
+  if (!sim.met.has(pairKey(a, b))) return;
+  // Nor with one far out of reach: across the island only with warships to get there
+  let gap = Infinity;
+  for (const va of by.get(a) ?? []) for (const vb of by.get(b) ?? []) gap = Math.min(gap, Math.hypot(va.x - vb.x, va.y - vb.y));
+  if (gap > M.warReach && !(by.get(a) ?? []).some((v) => canShip(sim, v))) return;
   // Peoples sitting together in a league never go to war with each other
   if (sharedLeague(sim, a, b)) {
     sim.mood.set(pairKey(a, b), Math.max(moodOf(sim, a, b), -40));

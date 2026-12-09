@@ -118,6 +118,7 @@ const WEIGHT: Partial<Record<ChronicleEntry['kind'], number>> = {
   eloped: 55,
   union: 70,
   alliance: 50,
+  firstContact: 50,
   allianceEnd: 50,
   betrayal: 70,
   betrayalCaught: 55,

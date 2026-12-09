@@ -802,7 +802,8 @@ export class Renderer {
     const capitals = new Set<number>();
     for (const k of sim.kingdoms.values()) capitals.add(k.capital);
     for (const v of sim.villages) {
-      if (v.merged) continue;
+      // Merged places are gone; a place settlers are still walking to is not there yet
+      if (v.merged || v.trek) continue;
       if (!visible({ x: v.x + 0.5, y: v.y + 0.5 }) && !v.houses.some((h) => visible({ x: h.x + 0.5, y: h.y + 0.5 }))) continue;
       const cloth = colorOf(v.people);
       const roof = { r: cloth.cloth, R: cloth.dark };
@@ -1775,7 +1776,7 @@ export class Renderer {
     ctx.textBaseline = 'middle';
     for (const v of sim.villages) {
       // Ruins pile up over the centuries: their signs only show up close; merged places are gone
-      if (v.merged || (v.ruin && cam.zoom < 3)) continue;
+      if (v.merged || v.trek || (v.ruin && cam.zoom < 3)) continue;
       const sx = ((v.x + 0.5) * TILE - cam.x) * cam.zoom * dpr + (cam.vw / 2) * dpr;
       const sy = ((v.y + 0.5) * TILE - 14 - cam.y) * cam.zoom * dpr + (cam.vh / 2) * dpr - 10 * dpr;
       if (sx < -100 || sy < -30 || sx > this.canvas.width + 100 || sy > this.canvas.height + 30) continue;

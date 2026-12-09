@@ -101,7 +101,7 @@ export function claimLand(sim: Sim) {
   // Free land: the nearest place that reaches it; land of the same people: the nearer place
   const best = new Map<number, { id: number; d: number }>();
   for (const v of sim.villages) {
-    if (v.ruin || v.merged) continue;
+    if (v.ruin || v.merged || v.trek) continue;
     const r = landRadius(v);
     for (let y = Math.max(0, v.y - r); y <= Math.min(w.h - 1, v.y + r); y++) {
       for (let x = Math.max(0, v.x - r); x <= Math.min(w.w - 1, v.x + r); x++) {

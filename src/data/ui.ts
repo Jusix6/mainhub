@@ -2514,6 +2514,7 @@ export const UI = {
         breach: 'The army of {v} breached the walls of {w}',
         subdued: '{v} won its feud against {w} and took half of its stores',
         alliance: '{p} and {q} became allies',
+        firstContact: '{a} of {p} was the first to meet {q}',
         allianceEnd: 'The alliance of {p} and {q} broke apart',
         joinWar: '{p} joined their allies in the war against {q}',
         kingdom: '{a} was crowned the first {r} of {p} in {v}',

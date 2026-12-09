@@ -112,6 +112,8 @@ export class Sim {
   readonly treaties = new Map<string, number>();
   /** Phase F: the people that lost the last war between two peoples (key "a|b"), for wars of revenge. */
   readonly grudges = new Map<string, People>();
+  /** Realms that have met (pair keys): only those can go to war with each other. */
+  readonly met = new Set<string>();
   readonly vmood = new Map<string, number>();
   /** Deaths by cause, all of them and those of the last 50 years (Update 2). */
   deaths: { total: Record<string, number>; recent: [number, string][] } = { total: {}, recent: [] };
@@ -250,6 +252,7 @@ export class Sim {
     this.alliances.clear();
     this.treaties.clear();
     this.grudges.clear();
+    this.met.clear();
     this.vmood.clear();
     this.kingdoms.clear();
     this.works = [];

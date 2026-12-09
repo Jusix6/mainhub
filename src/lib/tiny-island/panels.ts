@@ -74,6 +74,7 @@ export interface PanelStrings {
     breach: string;
     subdued: string;
     alliance: string;
+    firstContact: string;
     allianceEnd: string;
     joinWar: string;
     kingdom: string;

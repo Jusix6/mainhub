@@ -18,7 +18,7 @@ import { randFor } from './rng';
 import type { Sim } from './sim';
 import type { Snapshot } from './stats';
 import type { Village } from './villages';
-import type { Army, War } from './war';
+import { seedMet, type Army, type War } from './war';
 import type { Kingdom } from './kingdoms';
 import type { Legend, Work } from './culture';
 import { H, W, type Island, type World } from './world';
@@ -77,6 +77,8 @@ interface SaveData {
   treaties?: [string, number][];
   /** Who lost the last war between two peoples (phase F). */
   grudges?: [string, People][];
+  /** Realms that have met (missing in older saves: neighbours count as met). */
+  met?: string[];
   vmood?: [string, number][];
   /** Leagues, plots, places growing together (phase D; older saves have none). */
   leagues?: Sim['leagues'];
@@ -195,6 +197,7 @@ export function save(sim: Sim, world: World): boolean {
     alliances: [...sim.alliances],
     treaties: [...sim.treaties.entries()],
     grudges: [...sim.grudges.entries()],
+    met: [...sim.met],
     vmood: [...sim.vmood.entries()],
     kingdoms: [...sim.kingdoms.entries()],
     bloodFeuds: [...sim.bloodFeuds.entries()],
@@ -435,6 +438,8 @@ export function load(sim: Sim, world: World): boolean {
   for (const k of d.alliances ?? []) sim.alliances.add(k);
   for (const [k, t] of d.treaties ?? []) sim.treaties.set(k, t);
   for (const [k, p] of d.grudges ?? []) sim.grudges.set(k, p);
+  if (d.met) for (const k of d.met) sim.met.add(k);
+  else seedMet(sim);
   for (const [k, m] of d.vmood ?? []) sim.vmood.set(k, m);
   for (const [p, k] of d.kingdoms ?? []) sim.kingdoms.set(p, k);
   for (const [k, f] of d.bloodFeuds ?? []) sim.bloodFeuds.set(k, f);

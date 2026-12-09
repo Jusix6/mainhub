@@ -195,6 +195,14 @@ export const BALANCE = {
    * wild horses caught within `catchRange` tiles. A mounted army marches
    * faster: × (1 + `speed` · share of riders).
    */
+  /**
+   * Realms meeting (war.ts): how close someone has to come to a place, a person
+   * or (by ship) a coast of another realm; how far apart neighbours stop
+   * quarrelling (tiles), how much of a faith quarrel is left far away, the
+   * range that counts as met for older saves, and how far a war reaches over
+   * land (beyond that only with warships).
+   */
+  meeting: { placeRange: 10, personRange: 3, shipRange: 10, farAway: 90, farFaith: 0.3, seedRange: 60, warReach: 80 },
   cavalry: { share: 0.6, catchRange: 30, speed: 0.7 },
   /**
    * Update 5, phase D: wolves and dogs. Wolves lose `hunger` per second and have pups (`wolfPups` a think when fed), protected under `protectedBelow` on the map.
